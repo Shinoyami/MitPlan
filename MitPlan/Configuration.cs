@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Dalamud.Configuration;
+using MitPlan.Core;
+
+namespace MitPlan;
+
+public enum AlertStyle { IconAndName, IconOnly, NameOnly }
+public enum AlertAudio { Off, Sound, SpeakSkill, SpeakCustom }
+
+public sealed class Configuration : IPluginConfiguration
+{
+    public const int CurrentVersion = 20;
+    public int Version { get; set; } = CurrentVersion;
+
+    public string Job { get; set; } = "WAR";
+    public string Slot { get; set; } = "MT";
+    public string CoTank { get; set; } = "DRK";
+    public string PlanId { get; set; } = "dmu";
+
+    /// <summary>Changes to built-in plans, by plan id.</summary>
+    public Dictionary<string, PlanEdits> Edits { get; set; } = [];
+    public List<PlanData> CustomPlans { get; set; } = [];
+
+    public bool PopupOnEnter { get; set; } = true;
+    public bool ShowOverlay { get; set; } = true;
+    public bool LockOverlay { get; set; }
+    public bool ShowPersonal { get; set; } = true;
+    public bool ShowHealing { get; set; } = true;
+    public bool HideWhenPressed { get; set; } = true;
+    public bool ShowMechanic { get; set; } = true;
+    public bool ShowNotes { get; set; } = true;
+    public int UpcomingCount { get; set; } = 3;
+    public float UpcomingSeconds { get; set; } = 20;
+    public float MaxLead { get; set; } = 10;
+    public float Linger { get; set; } = 2;
+    public AlertStyle Style { get; set; }
+    public float IconSize { get; set; } = 36;
+    public float TextScale { get; set; } = 1;
+    public float Background { get; set; } = 0.7f;
+    public Vector4 TextColor { get; set; } = Vector4.One;
+    public AlertAudio Audio { get; set; }
+    public string SpeakText { get; set; } = "Use {skill}";
+
+    public bool ShowTimeline { get; set; }
+    public float TimelineBackground { get; set; } = 0.7f;
+    public int TimelineRows { get; set; } = 8;
+
+    public Player Player => new Player(Job, Slot, CoTank).Normalised();
+
+    public void SetPlayer(Player player)
+    {
+        player = player.Normalised();
+        (Job, Slot, CoTank) = (player.Job, player.Slot, player.CoTank);
+    }
+
+    public void Clamp()
+    {
+        Edits ??= [];
+        CustomPlans ??= [];
+        CustomPlans.RemoveAll(x => x is null || x.Phases is not { Count: > 0 });
+        SetPlayer(new Player(Job ?? "", Slot ?? "", CoTank ?? ""));
+        UpcomingCount = Math.Clamp(UpcomingCount, 0, 10);
+        UpcomingSeconds = Math.Clamp(UpcomingSeconds, 5, 60);
+        MaxLead = Math.Clamp(MaxLead, 3, 20);
+        Linger = Math.Clamp(Linger, 0, 10);
+        IconSize = Math.Clamp(IconSize, 16, 96);
+        TextScale = Math.Clamp(TextScale, 0.5f, 3);
+        Background = Math.Clamp(Background, 0, 1);
+        TimelineBackground = Math.Clamp(TimelineBackground, 0, 1);
+        TimelineRows = Math.Clamp(TimelineRows, 3, 20);
+        SpeakText ??= "Use {skill}";
+        Version = CurrentVersion;
+    }
+}

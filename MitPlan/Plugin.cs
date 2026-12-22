@@ -1,0 +1,201 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Ipc;
+using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using Lumina.Excel.Sheets;
+using MitPlan.Core;
+using MitPlan.Game;
+using MitPlan.Ui;
+
+namespace MitPlan;
+
+public sealed class Plugin : IDalamudPlugin
+{
+    private const string Command = "/mitplan";
+
+    private readonly IDalamudPluginInterface pluginInterface;
+    private readonly ICommandManager commands;
+    private readonly IFramework framework;
+    private readonly IDataManager data;
+    private readonly IPluginLog log;
+    private readonly IObjectTable objects;
+
+    private readonly Configuration config;
+    private readonly Session session;
+    private readonly CombatWatcher watcher;
+    private readonly Speaker speaker;
+    private readonly WindowSystem windows = new("MitPlan");
+    private readonly MainWindow main;
+    private readonly SetupWindow setup;
+    private readonly Overlay overlay;
+    private readonly ICallGateProvider<string, bool> import;
+    private uint duty, job;
+
+    public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework, ICondition condition, IObjectTable objects,
+        IDutyState dutyState, IChatGui chat, IDataManager data, ITextureProvider textures, IGameInteropProvider interop, IPluginLog log)
+    {
+        (this.pluginInterface, this.commands, this.framework, this.data, this.log, this.objects) = (pluginInterface, commands, framework, data, log, objects);
+        config = LoadConfig();
+        session = new Session(config, Save, log);
+        speaker = new Speaker(log);
+        var icons = new Icons(textures, data);
+        overlay = new Overlay(session, config, icons, speaker, Cooldown.Of, Save);
+        main = new MainWindow(session, config, overlay, icons, Save, () => CurrentDuty(CurrentCfc));
+        setup = new SetupWindow(session, objects);
+        windows.AddWindow(main);
+        windows.AddWindow(setup);
+        watcher = new CombatWatcher(session, config, framework, condition, objects, dutyState, chat, data, interop, log);
+
+        import = pluginInterface.GetIpcProvider<string, bool>("MitPlan.ImportFightJson");
+        import.RegisterFunc(ImportRecording);
+        commands.AddHandler(Command, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Open MitPlan. \"/mitplan p\" chooses job and role, \"/mitplan tl\" shows or hides the mechanic timeline.",
+        });
+        pluginInterface.UiBuilder.Draw += Draw;
+        pluginInterface.UiBuilder.OpenMainUi += OpenMain;
+        pluginInterface.UiBuilder.OpenConfigUi += OpenMain;
+        framework.Update += WatchDuty;
+    }
+
+    private static unsafe uint CurrentCfc => GameMain.Instance()->CurrentContentFinderConditionId;
+
+    public void Dispose()
+    {
+        framework.Update -= WatchDuty;
+        pluginInterface.UiBuilder.OpenConfigUi -= OpenMain;
+        pluginInterface.UiBuilder.OpenMainUi -= OpenMain;
+        pluginInterface.UiBuilder.Draw -= Draw;
+        commands.RemoveHandler(Command);
+        import.UnregisterFunc();
+        watcher.Dispose();
+        windows.RemoveAllWindows();
+        speaker.Dispose();
+    }
+
+    private void Draw()
+    {
+        windows.Draw();
+        overlay.Draw();
+    }
+
+    private void OpenMain() => main.IsOpen = true;
+
+    private void Save() => pluginInterface.SavePluginConfig(config);
+
+    /// <summary>Entering a fight that has a plan selects it and asks for job and role.</summary>
+    private void WatchDuty(IFramework _)
+    {
+        var now = CurrentCfc;
+        // Wait for the character to load, so the popup can suggest the right job.
+        var me = objects.LocalPlayer;
+        if (now != 0 && me is null)
+            return;
+        // Changing job inside the fight asks again.
+        var myJob = now == 0 ? 0 : me!.ClassJob.RowId;
+        if (now == duty && myJob == job)
+            return;
+        (duty, job) = (now, myJob);
+        if (session.ForDuty(now) is not { } plan)
+        {
+            setup.IsOpen = false;
+            return;
+        }
+        if (plan.Id != session.Plan.Id)
+            session.Select(plan.Id);
+        if (config.PopupOnEnter)
+            setup.IsOpen = true;
+    }
+
+    private void OnCommand(string command, string arguments)
+    {
+        switch (arguments.Trim().ToLowerInvariant())
+        {
+            case "p":
+                if (session.ForDuty(CurrentCfc) is { } plan && plan.Id != session.Plan.Id)
+                    session.Select(plan.Id);
+                setup.IsOpen = true;
+                break;
+            case "tl":
+                overlay.ToggleTimeline();
+                break;
+            default:
+                main.Toggle();
+                break;
+        }
+    }
+
+    private (uint Cfc, string Name, int Level) CurrentDuty(uint cfc) =>
+        cfc != 0 && data.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(cfc) is { } row
+            ? (cfc, row.Name.ExtractText(), row.ClassJobLevelSync > 0 ? row.ClassJobLevelSync : 100)
+            : (0, "", 100);
+
+    private bool ImportRecording(string json)
+    {
+        try
+        {
+            var plan = RecorderImport.Read(json, session.Book, 100);
+            if (plan is null)
+                return false;
+            plan.Level = CurrentDuty(plan.Cfc).Level;
+            session.AddCustom(plan);
+            main.IsOpen = true;
+            return true;
+        }
+        catch (Exception e)
+        {
+            log.Error(e, "Could not import the recording");
+            return false;
+        }
+    }
+
+    private Configuration LoadConfig()
+    {
+        Configuration? loaded = null;
+        var file = pluginInterface.ConfigFile;
+        try
+        {
+            if (file.Exists && StoredVersion(file.FullName) < Configuration.CurrentVersion)
+                Backup(file, "before-v2");
+            else
+                loaded = pluginInterface.GetPluginConfig() as Configuration;
+        }
+        catch (Exception e)
+        {
+            log.Error(e, "The settings could not be read, starting with new ones");
+            Backup(file, "unreadable");
+        }
+        loaded ??= new Configuration();
+        loaded.Clamp();
+        return loaded;
+    }
+
+    private static int StoredVersion(string path)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(path));
+        return json.RootElement.TryGetProperty("Version", out var v) && v.TryGetInt32(out var n) ? n : 0;
+    }
+
+    private void Backup(FileInfo file, string why)
+    {
+        try
+        {
+            if (!file.Exists)
+                return;
+            var target = Path.Combine(pluginInterface.ConfigDirectory.FullName, $"MitPlan.{why}.json");
+            if (!File.Exists(target))
+                file.CopyTo(target);
+            log.Information("Kept the old settings as {Target}", target);
+        }
+        catch (IOException e)
+        {
+            log.Warning(e, "Could not back up the old settings");
+        }
+    }
+}

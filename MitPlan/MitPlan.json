@@ -1,0 +1,9 @@
+{
+  "Author": "Shinoyami",
+  "Name": "MitPlan",
+  "Punchline": "Tells you which mitigation to press, phase by phase, in every Ultimate.",
+  "Description": "Calls out your mitigation so one press covers as many hits as it can. Follows each phase as it really starts, keeps party and personal tank mits apart, picks omnitank or tank-duo plans, and lets you edit everything in game.",
+  "InternalName": "MitPlan",
+  "ApplicableVersion": "any",
+  "Tags": ["combat", "mitigation", "timeline", "utility"]
+}
