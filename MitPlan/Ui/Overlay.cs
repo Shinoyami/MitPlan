@@ -166,7 +166,7 @@ public sealed class Overlay(Session session, Configuration config, Icons icons, 
         ImGui.SetNextWindowBgAlpha(config.TimelineBackground);
         if (ImGui.Begin("MitPlan timeline##MitPlanTimeline", Flags()))
         {
-            Widgets.Text(Widgets.Dim, $"{plan.Phases[clock.Phase].Name}  {Widgets.Clock(t - plan.Phases[clock.Phase].Start)}" +
+            Widgets.Text(Widgets.Dim, $"{plan.Phases[clock.Phase].Name}  {Widgets.Clock(t - plan.Origin(clock.Phase, t))}" +
                                            (clock.State == ClockState.Transition ? "  (phase over)" : clock.Estimated ? "  (estimated)" : ""));
             if (clock.State != ClockState.Transition && ImGui.BeginTable("##rows", 2, ImGuiTableFlags.SizingFixedFit))
             {

@@ -25,6 +25,13 @@ public sealed class PlanData
     public List<Phase> Phases { get; set; } = [];
     public List<TimelineRow> Timeline { get; set; } = [];
     public List<Entry> Entries { get; set; } = [];
+    /// <summary>Stretches of the timeline that stand for the same moments of the fight, in another order.</summary>
+    public List<Branch> Branches { get; set; } = [];
+
+    /// <summary>What to subtract from a time to show it as time into the phase.</summary>
+    public double Origin(int phase, double t) => Phases[phase].Start + (BranchAt(t)?.Shift ?? 0);
+
+    public Branch? BranchAt(double t) => Branches.FirstOrDefault(x => t >= x.Start && t <= x.End);
 
     public int PhaseAt(double t)
     {
@@ -39,6 +46,14 @@ public sealed class PlanData
 
     /// <summary>The sheet has its own column for this slot.</summary>
     public bool HasSlot(string slot) => Entries.Any(x => x.Who.Slots.Contains(slot));
+}
+
+public sealed class Branch
+{
+    public string Name { get; set; } = "";
+    public double Start { get; set; }
+    public double End { get; set; }
+    public double Shift { get; set; }
 }
 
 public sealed class Phase
@@ -144,6 +159,8 @@ public sealed class Entry
     public string Note { get; set; } = "";
     /// <summary>Should still be running from the previous press: extends that press, never asks for a new one.</summary>
     public bool Carry { get; set; }
+    /// <summary>Only for whoever the fight picks, so it says nothing about the skill being used up.</summary>
+    public bool Maybe { get; set; }
     /// <summary>"tank" (any tank pair) or "duo" (one tank pair).</summary>
     public string Set { get; set; } = "";
     public string Src { get; set; } = "";
@@ -168,7 +185,7 @@ public sealed class PlanEdits
     public PlanData Apply(PlanData plan) => new()
     {
         Id = plan.Id, Name = plan.Name, Cfc = plan.Cfc, Territory = plan.Territory, Level = plan.Level,
-        Phases = plan.Phases, Timeline = plan.Timeline,
+        Phases = plan.Phases, Timeline = plan.Timeline, Branches = plan.Branches,
         Entries =
         [
             .. plan.Entries.Where(x => !Removed.Contains(x.Id)).Select(x => Changed.GetValueOrDefault(x.Id) ?? x)

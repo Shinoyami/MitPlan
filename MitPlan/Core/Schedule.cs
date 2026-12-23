@@ -105,7 +105,7 @@ public static class Schedule
         {
             var charges = Math.Max(1, group.First().Skill.Def.Charges);
             var used = new List<Press>();
-            foreach (var press in group.OrderBy(x => x.Hit))
+            foreach (var press in group.Where(x => !x.Covers.All(y => y.Maybe)).OrderBy(x => x.Hit))
             {
                 var blocker = used.Count >= charges ? used[^charges] : null;
                 press.OnCooldown = blocker != null && !Alternatives(plan, blocker.Hit, press.Hit) &&

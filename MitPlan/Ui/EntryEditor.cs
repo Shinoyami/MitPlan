@@ -26,7 +26,7 @@ public sealed class EntryEditor(Session session)
         SetTimes();
     }
 
-    private double Start => session.Plan.Phases[entry!.Phase].Start;
+    private double Start => session.Plan.Origin(entry!.Phase, entry.T);
 
     private void SetTimes()
     {

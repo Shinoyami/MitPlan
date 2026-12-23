@@ -209,3 +209,136 @@ FIGHTS["dmu"] = dict(
         dict(tab="Omnitank", kind="tank", who={"E": CH}, label="B", rows={45: 691.3, 49: 769.9, 53: 852.8}),
         dict(tab="Omnitank", kind="tank", who={"I": EX}, label="B", rows={45: 694.3, 49: 766.9, 53: 849.8}),
     ], manual=[])
+
+# ----------------------------------------------------------------------------- AAC Heavyweight (Savage)
+# M9S-M11S: party mits from Silacy Alaseia's sheet, whose shield healer column is written for Scholar. Its tank tab is
+# empty, so personal tank mits follow the plan owner's own list. The pure healer column is empty in the sheet too.
+SAGE = {"Soil": "Kerachole", "Spreadlo": "ZoeShield", "Succor": "EukProg", "Expedient": "Holos", "Seraph": "Panhaima", "Seraphism": "Philosophia", "Everything": "Everything",
+        "Whispering Dawn": "Physis", "Indomitability": "Ixochole"}
+
+
+def shield(*rows):
+    """(times, label, Scholar skills, note) -> entries for Scholar and the closest Sage skills."""
+    out = []
+    for t, label, skills, *note in rows:
+        out.append(("SCH", skills, t, label, *note))
+        sage = [SAGE[s.strip()] for s in skills.split("+") if s.strip() in SAGE]
+        if sage:
+            out.append(("SGE", " + ".join(sage), t, label))
+    return out
+
+
+def both(skills, t, label, note=""):
+    return [("MT", skills, t, label, note), ("OT", skills, t, label, note)]
+
+
+SILACY = {"C": "MT", "D": "OT", "E": "WHM+AST", "G": "M1", "H": "M2", "I": "R1", "J": "R2"}
+BUSTER = "Big + Extra + Short"
+SPREAD1, SPREAD2 = [407.9, 1415.0], [430.2, 1437.3]
+CELL1, CELL2 = [(407.9, 415.0), (1407.9, 1415.0)], [(430.2, 437.3), (1430.2, 1437.3)]
+FIGHTS["m9s"] = dict(
+    name="M9S - Vamp Fatale", cfc=1069, territory=1321, level=100, zone="07-dt/raid/r9s", book="heavyweight", phases=[("Vamp Fatale", 0)],
+    tabs=[dict(tab="Vamp Fatale", kind="party", who=SILACY, label="B", rows={
+        2: 10.4, 3: (46.7, 60.7), 4: (130.0, 137.9), 5: 152.3, 7: (233.9, 240.9), 8: (256.1, 270.1), 9: 304.3, 10: 369.9,
+        11: CELL1, 12: (459.7, 471.9), 13: (514.0, 521.0), 14: 568.4, 15: 582.5},
+        rewrite={"C11": "Reprisal", "C15": "Everything"}, skip={"D5", "D9", "D11", "G9", "J9"})],
+    manual=[
+        ("OT", "Reprisal + PartyMit", 171.3, "Finale Fatale"), ("OT", "PartyMit", 322.4, "Killer Voice 2 (saws)"),
+        ("M1", "Feint", 322.4, "Killer Voice 2 (saws)", "On the boss cast"), ("R2", "Addle", 322.4, "Killer Voice 2 (saws)"),
+        ("OT", "Reprisal", CELL2, "Hell in a Cell (2nd set)"),
+        *both(BUSTER, [20.5, 219.7], "Hardcore"), ("MT", BUSTER, 536.1, "Hardcore"),
+        ("OT", "Rampart + Extra + Short", 536.1, "Hardcore", "The 120s is still down from Hell in a Cell"),
+        *both("Short", 295.3, "Plummet 1"), *both("Rampart", 313.4, "Plummet 2"), *both("Short", 331.5, "Plummet 3"),
+        # The 120s lasts long enough for either order, the 25s has to wait for the spread itself.
+        ("MT", "Big", CELL1, "Ultrasonic Spread (1st cells)"), ("MT", "Short", SPREAD1, "Ultrasonic Spread (1st cells)"),
+        ("OT", "Big", CELL2, "Ultrasonic Spread (2nd cells)"), ("OT", "Short", SPREAD2, "Ultrasonic Spread (2nd cells)"),
+        *shield((10.4, "Prepull / Killer Voice", "Spreadlo"),
+                (46.7, "Brutal Rain", "Spreadlo"), ((46.7, 60.7), "Brutal Rain + Sadistic Screech", "Soil + Seraph"),
+                ((130.0, 137.9), "Dead Wake + Sadistic Screech", "Soil + Succor + Fey Illumination"),
+                (152.3, "Crowd Kill", "Spreadlo"), ((152.3, 171.3), "Crowd Kill + Finale Fatale", "Expedient"),
+                ((190.3, 211.0), "Aetherletting", "Whispering Dawn + Fey Blessing"),
+                ((233.9, 240.9), "Blast Beat", "Succor + Fey Illumination"),
+                ((256.1, 270.1), "Brutal Rain + Insatiable Thirst", "Seraph + Soil + Whispering Dawn"),
+                ((304.3, 322.4), "Killer Voice (saws)", "Seraphism + Expedient"), (304.3, "Killer Voice (saws)", "Soil + Succor"),
+                (369.9, "Crowd Kill", "Soil + Spreadlo"), (CELL1, "Hell in a Cell (1st set)", "Seraph + Soil + Fey Illumination + Whispering Dawn"),
+                ((514.0, 521.0), "Blast Beat", "Everything"), (568.4, "Insatiable Thirst", "Succor"), (582.5, "Crowd Kill", "Everything")),
+    ])
+
+RED, BLUE = "?Hot Impact 2 (if you have Red Hot)", "?Deep Impact 2 (if you have Deep Blue)"
+FIGHTS["m10s"] = dict(
+    name="M10S - The Xtremes", cfc=1071, territory=1323, level=100, zone="07-dt/raid/r10s", book="heavyweight", phases=[("The Xtremes", 0)],
+    tabs=[dict(tab="The Xtreme", kind="party", who=SILACY, label="B", rows={
+        2: 14.6, 3: (62.8, 73.3), 5: (168.7, 173.6), 7: (212.2, 219.5), 8: 244.8, 10: (307.2, 320.5), 11: 334.8, 15: 414.3,
+        16: (436.7, 447.1), 17: 447.1, 18: 451.8, 19: 467.4, 22: (542.1, 544.7), 23: (552.3, 557.2), 24: 566.5, 25: 575.6},
+        rewrite={"C25": "Everything", "I10": "Party Mit (late)", "I16": "Party Mit (late, to cover the light party stacks)"})],
+    manual=[
+        *both("Big + Short", [14.6], "Hot Impact 1"), *both("Big + Short", [136.3], "Deep Impact 1"), *both("Big + Short", [553.4], "Deep Impact 3"),
+        ("MT", "Rampart", (90.7, 106.0), "Deep Blue appears"), ("MT", "Short", 90.7, "Deep Blue appears"),
+        *both("Invuln", 268.8, RED), *both("Invuln", 313.2, BLUE),
+        *shield((14.6, "Prepull / Hot Impact", "Succor", "For the tanks"),
+                ((62.8, 73.3), "Cutback Blaze + Pyrotation", "Fey Illumination + Soil + Seraph + Whispering Dawn + Fey Blessing"), (115.0, "Sick Swell", "Soil + Succor"),
+                ((168.7, 173.6), "Xtreme Spectacular", "Succor", "Keep using GCD shields"),
+                ((197.6, 204.9), "Insane Air hits 1-2", "Spreadlo + Soil"), ((212.2, 219.5), "Insane Air hits 3-4", "Expedient"),
+                (219.5, "Insane Air hit 4", "Soil"), (244.8, "Fire/Watersnaking", "Soil + Succor + Seraph"),
+                ((290.0, 296.2), "Hot Aerial", "Spreadlo"), (307.2, "Cutback Blaze", "Succor"), ((307.2, 320.5), "Cutback Blaze + Impact + Divers' Dare", "Soil"),
+                (334.8, "Deep Aerial", "Succor"), ((345.7, 356.2), "Xtreme Wave 1-2", "Seraphism + Soil"),
+                ((362.6, 373.2), "Xtreme Wave 3-4", "Fey Illumination + Whispering Dawn"), ((379.6, 390.4), "Xtreme Wave 5-6", "Succor + Soil + Fey Blessing"),
+                (414.3, "Arena split", "Seraph + Succor"), (436.7, "Pair stacks", "Spreadlo"), (447.1, "Light party stacks", "Succor"),
+                (451.8, "Divers' Dare x2", "Succor"), ((451.8, 467.4), "Divers' Dare x2 + Snaking", "Expedient"), (451.8, "Divers' Dare x2", "Soil"),
+                (467.4, "Xtreme Snaking", "Succor"), ((485.3, 497.4), "Insane Air 2 hits 1-2", "Succor"),
+                ((506.2, 518.0), "Insane Air 2 hits 3-4", "Fey Illumination + Succor + Whispering Dawn + Fey Blessing"), (542.1, "Alley-oop", "Succor + Soil"),
+                ((552.3, 557.2), "Pyrotation", "Seraphism + Succor"), (566.5, "Divers' Dare (enrage 1)", "Soil + Succor"), (575.6, "Divers' Dare (enrage 2)", "Everything")),
+    ])
+
+K1, K2, K3 = (1594.4 - 1000, 602.4), (613.5, 623.5), (634.6, 646.6)
+FIGHTS["m11s"] = dict(
+    name="M11S - The Tyrant", cfc=1073, territory=1325, level=100, zone="07-dt/raid/r11s", book="heavyweight", phases=[("The Tyrant", 0)],
+    tabs=[dict(tab="The Tyrant", kind="party", who=SILACY, label="B", rows={
+        2: 10.6, 3: (24.0, 25.1), 4: (50.3, 60.6), 5: (94.8, 105.1), 7: 122.2, 8: (141.3, 145.5), 12: (194.5, 204.8), 13: (209.8, 220.1),
+        14: 240.4, 15: (300.1, 301.3), 16: (309.3, 311.4), 17: (319.3, 321.4), 18: 375.9, 21: (446.4, 452.0), 22: 479.4, 23: 521.8,
+        25: (541.2, 556.2), 26: 557.2, 27: (566.8, 571.1), 28: 579.4, 31: K3},
+        rewrite={"J2": "Addle (5 s into the fight)", "D4": "Reprisal (at 50% of the cast)", "C5": "Reprisal (at 50% of the cast)",
+                 "G5": "Feint (at 50% of the cast)", "C17": "Party Mit (if the healers ask for it)", "C31": "Everything (whole party in the tower)"},
+        skip={"C8"})],
+    manual=[
+        *both(BUSTER, [(24.0, 25.1)], "Raw Steel 1"), *both(BUSTER, [(162.7, 163.8)], "Raw Steel 2"),
+        ("MT", "Invuln", (252.8, 256.0), "Great Wall of Fire 1", "Soak both hits alone"),
+        *both(BUSTER, (490.7, 493.9), "Great Wall of Fire 2"), *both("Rampart + Short", 557.2, "Ecliptic Stampede towers"),
+        ("OT", "Invuln", K1, "Heartbreak Kick 1"), *both("KitchenSink", K2, "Heartbreak Kick 2"),
+        # Ten seconds before the last hit is exactly the first hit; the later start time makes the callout land there.
+        ("MT", "Invuln", (614.5, 623.5), "Heartbreak Kick 2 (last 10 s)", "Press with 10 s left, stay in"),
+        ("OT", "Text", 613.5, "Heartbreak Kick 2 (last 10 s)", "Leave the tower with 10 s left"),
+        *shield((10.6, "Prepull / Crown of Arcadia", "Spreadlo"), ((24.0, 25.1), "Raw Steel 1", "Expedient + Soil"),
+                ((50.3, 60.6), "Assault Evolved 1", "Succor + Fey Illumination + Soil + Whispering Dawn + Fey Blessing"), ((94.8, 105.1), "Assault Evolved 2", "Seraph + Soil"), ((99.9, 105.1), "Assault Evolved 2, after the 1st", "Indomitability"),
+                (116.2, "Stack / spread", "Succor + Fey Blessing"), (122.2, "Crown of Arcadia", "Succor"), ((141.3, 145.5), "Dance of Domination", "Spreadlo + Soil"),
+                ((162.7, 163.8), "Raw Steel 2", "Succor"), (178.9, "Charybdistopia", "Fey Illumination + Whispering Dawn"), (194.5, "Weapon 1", "Soil + Succor"),
+                ((199.6, 215.0), "Weapons 2-5", "Expedient"), (204.7, "Weapon 3", "Indomitability"), (209.8, "Weapon 4", "Succor + Fey Blessing"), ((224.0, 227.3), "Powerful Gust", "Soil"),
+                (240.4, "One and Only", "Spreadlo"), ((300.1, 301.3), "Meteorain 1", "Seraph + Soil + Fey Illumination + Whispering Dawn"),
+                ((309.3, 311.4), "Meteorain 2", "Expedient + Seraphism + Succor"), ((319.3, 321.4), "Meteorain 3", "Soil + Succor + Indomitability"),
+                (375.9, "Majestic Meteor", "Soil + Succor"), (403.9, "Tower set 1", "Spreadlo"), (436.0, "Tower set 2", "Fey Illumination + Soil + Succor + Whispering Dawn"),
+                ((446.4, 452.0), "Massive Meteor", "Soil + Succor + Indomitability"), (479.4, "Crown of Arcadia", "Soil + Succor"), (521.8, "Crown of Arcadia", "Succor"),
+                (534.1, "Ecliptic Stampede", "Succor + Soil"), ((541.2, 556.2), "Atomic Impact", "Seraphism + Succor"),
+                (557.2, "Towers", "Succor + Expedient"), ((566.8, 571.1), "Tethers + Fireballs", "Seraph + Succor"),
+                (579.4, "Crown of Arcadia", "Soil + Succor"), (K3, "Heartbreak Kick 3", "Everything")),
+    ])
+
+# M12S: Ikuya Kirishima's sheet, party and tanks.
+IKUYA12 = PARTY8("E", "G", "M", "O", "I", "K", "Q", "S", "U", "W", ("Y", "Any"))
+SOBAT = [(3070.0, 3077.0), (3245.6, 3252.6), (3479.6, 3486.6)]
+FIGHTS["m12s"] = dict(
+    name="M12S - Lindwurm", cfc=1075, territory=1327, level=100, zone="07-dt/raid/r12s", phases=[("P1 Lindwurm", 0), ("P2 Lindwurm II", 3000)],
+    tabs=[
+        dict(tab="Phase 1 Lindwurm", kind="party", who=IKUYA12, label="B", rows={
+            8: 15.6, 10: (40.9, 49.9), 12: 88.0, 14: 97.3, 16: 107.3, 18: 188.2, 20: 230.4, 22: 239.6, 24: 266.5, 26: 288.5, 28: (314.4, 323.4),
+            30: (340.9, 349.6), 32: (369.8, 378.5), 34: (398.7, 407.4)}, rewrite={"Y12": "Extras", "Y24": "Extras", "Y34": "Extras"}),
+        dict(tab="Phase 2 Lindwurm", kind="party", who=IKUYA12, label="B", rows={
+            8: 3015.7, 10: (3039.7, 3040.7), 12: (3061.0, 3062.1), 14: (3127.8, 3137.3), 16: (3160.6, 3172.6), 18: (3200.7, 3202.2),
+            20: 3228.8, 22: 3235.8, 24: 3268.8, 26: (3342.8, 3356.2), 28: (3369.6, 3385.8), 30: 3439.0, 32: 3470.7, 34: 3513.2, 36: 3529.4},
+            rewrite={"Y12": "Extras", "Y18": "Extras", "Q28": "Personals"}),
+        dict(tab="Tank Mitigation (All Comps)", kind="tank", who={"D": "MT", "H": "OT"}, label="B", rows={
+            8: (40.9, 49.9), 10: 97.3, 12: 228.0, 14: (314.4, 323.4), 24: SOBAT[0], 26: 3200.7, 28: SOBAT[1], 30: SOBAT[2]},
+            # Only some tanks are hit by Blood Mana. The others still have everything for the next buster.
+            skip={"D24"}, maybe={26}),
+    ],
+    manual=[("MT@WAR+DRK+GNB", "Invuln", SOBAT[0], "Double Sobat + Esoteric Finisher", "Soak Double Sobat alone"),
+            ("MT@PLD", "KitchenSink", SOBAT[0], "Double Sobat + Esoteric Finisher", "Hallowed Ground is needed for the third one")])

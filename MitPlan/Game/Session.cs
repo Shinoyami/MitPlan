@@ -13,7 +13,7 @@ namespace MitPlan.Game;
 /// <summary>The selected plan and player, and the clock that runs them.</summary>
 public sealed class Session
 {
-    private static readonly string[] BuiltIn = ["ucob", "uwu", "tea", "dsr", "top", "fru", "dmu"];
+    private static readonly string[] BuiltIn = ["ucob", "uwu", "tea", "dsr", "top", "fru", "dmu", "m9s", "m10s", "m11s", "m12s"];
 
     private readonly Configuration config;
     private readonly Action save;

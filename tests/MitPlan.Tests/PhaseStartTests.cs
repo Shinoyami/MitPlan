@@ -138,4 +138,46 @@ public class PhaseStartTests
         clock.OnAbility(0x26D1, 62);
         Assert.Equal(1005.3, clock.Time(62), 3);
     }
+
+    [Fact]
+    public void M9s_cells_follow_the_order_the_boss_casts()
+    {
+        var clock = new FightClock(Files.Plan("m9s"));
+        clock.Start(0, 395);
+        clock.OnCast(0xB39C, 5, 7.3);
+        Assert.Equal(402.1, clock.Time(7.3), 3);
+        clock.OnCast(0xB39D, 5, 14.4);
+        Assert.Equal(409.2, clock.Time(14.4), 3);
+        clock.OnCast(0xB39D, 5, 29.6);
+        Assert.Equal(1424.4, clock.Time(29.6), 3);
+        clock.OnCast(0xB39C, 5, 36.7);
+        Assert.Equal(1431.5, clock.Time(36.7), 3);
+        for (var t = 36.7; t < 45; t += 0.1)
+            clock.Tick(t, Up);
+        Assert.Equal(424.4 + 45 - 29.6, clock.Time(45), 3);
+        clock.OnAbility(0xB3A0, 57);
+        Assert.Equal(451.4, clock.Time(57), 3);
+    }
+
+    [Fact]
+    public void M12s_from_the_checkpoint_starts_in_phase_two()
+    {
+        var clock = new FightClock(Files.Plan("m12s"));
+        clock.Start(0);
+        clock.OnSignal(SyncType.Target, 0x4B02, 0);
+        clock.Tick(0, new Enemies(true, true));
+        Assert.Equal(1, clock.Phase);
+        clock.OnCast(0xB528, 5, 9);
+        Assert.Equal(3010.7, clock.Time(9), 3);
+    }
+
+    [Fact]
+    public void M12s_taken_for_phase_two_by_mistake_goes_back_on_the_first_cast()
+    {
+        var clock = new FightClock(Files.Plan("m12s"));
+        clock.Start(0);
+        clock.OnSignal(SyncType.Target, 0x4B02, 0);
+        clock.OnCast(0xB4D7, 5, 10.6);
+        Assert.Equal((0, 10.6), (clock.Phase, Math.Round(clock.Time(10.6), 3)));
+    }
 }

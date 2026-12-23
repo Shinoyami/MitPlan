@@ -11,7 +11,7 @@ public static class Files
 {
     public static readonly string Dir = Path.Combine(System.AppContext.BaseDirectory, "Data");
     public static readonly SkillBook Book = new(File.ReadAllText(Path.Combine(Dir, "skills.json")));
-    public static readonly string[] Ids = ["ucob", "uwu", "tea", "dsr", "top", "fru", "dmu"];
+    public static readonly string[] Ids = ["ucob", "uwu", "tea", "dsr", "top", "fru", "dmu", "m9s", "m10s", "m11s", "m12s"];
     public static PlanData Plan(string id) =>
         JsonSerializer.Deserialize<PlanData>(File.ReadAllText(Path.Combine(Dir, id + ".json")), PlanData.Json)!;
 }

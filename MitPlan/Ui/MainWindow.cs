@@ -205,7 +205,8 @@ public sealed class MainWindow : Window
 
     private void DrawMine(bool? personal)
     {
-        var rows = session.Schedule.Where(x => x.Phase == phase && (personal is null || x.Skill.Def.Personal == personal)).ToList();
+        var rows = session.Schedule.Where(x => x.Phase == phase && (personal is null || x.Skill.Def.Personal == personal))
+            .OrderBy(x => x.ShowAt - session.Plan.Origin(phase, x.ShowAt)).ToList();
         if (rows.Count == 0)
         {
             Widgets.Text(Widgets.Dim, "Nothing to press here.");
@@ -231,7 +232,7 @@ public sealed class MainWindow : Window
             foreach (var e in press.Covers)
             {
                 ImGui.PushID(e.Id);
-                if (ImGui.Selectable($"{Relative(e.T, phase)}  {e.Mech}{(e.Carry ? "  (carried over)" : "")}"))
+                if (ImGui.Selectable($"{Relative(e.T, phase)}  {e.Mech}{Order(e.T)}{(e.Carry ? "  (carried over)" : "")}"))
                     editor.Open(e, false);
                 Widgets.Tip("Click to edit. " + e.Src);
                 ImGui.PopID();
@@ -251,14 +252,14 @@ public sealed class MainWindow : Window
         if (!Table("##all", "Hit", "Mechanic", "Skill", "For", "Note", ""))
             return;
         var edits = config.Edits.GetValueOrDefault(session.Plan.Id);
-        foreach (var e in session.Plan.Entries.Where(x => x.Phase == phase))
+        foreach (var e in session.Plan.Entries.Where(x => x.Phase == phase).OrderBy(x => x.T - session.Plan.Origin(phase, x.T)))
         {
             ImGui.PushID(e.Id);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(Relative(e.T, phase));
             ImGui.TableNextColumn();
-            Widgets.Wrapped(e.Mech);
+            Widgets.Wrapped(e.Mech + Order(e.T));
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(session.Book.Find(e.Skill)?.Name ?? e.Skill);
             ImGui.TableNextColumn();
@@ -302,7 +303,9 @@ public sealed class MainWindow : Window
         ImGui.TextUnformatted(name + (skill.Def.Buddy ? $" > {session.Player.CoTank}" : ""));
     }
 
-    private string Relative(double t, int p) => Widgets.Clock(t - session.Plan.Phases[p].Start);
+    private string Order(double t) => session.Plan.BranchAt(t) is { } branch ? $"  ({branch.Name})" : "";
+
+    private string Relative(double t, int p) => Widgets.Clock(t - session.Plan.Origin(p, t));
 
     private void DrawSettings()
     {

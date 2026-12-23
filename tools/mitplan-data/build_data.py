@@ -9,7 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import openpyxl
 from openpyxl.utils import column_index_from_string as col
 from fights import FIGHTS
-from timeline import parse
+from timeline import BRANCHES, parse
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "MitPlan" / "Data"
 SKILLS = json.loads((OUT / "skills.json").read_text(encoding="utf8"))
@@ -40,6 +40,7 @@ def parse_cell(text, generic=False):
     """-> (list of dict(skill, note, jobs, carry)), list of loose notes"""
     items, loose = [], []
     text = re.sub(r"[¹²³⁴⁵⁶⁷⁸⁹]", "", text.replace("’", "'"))
+    text = text.replace("Unconsious", "Unconscious").replace("Expediant", "Expedient")
     text = re.sub(r"(?i)collective\s*\n\s*uncon", "Collective Uncon", text)
     text = re.sub(r"(?i)celestial\s*\n\s*opp", "Celestial Opp", text)
     text = re.sub(r"\s*\n\s*(\([^()]*\))", r" \1", re.sub(r"(?s)\([^()]*\)", lambda m: re.sub(r"\s*\n\s*", " ", m[0]), text))
@@ -119,6 +120,9 @@ def audience(a):
         return {}
     if a.startswith("Prio:"):
         return {"prio": a[5:].split(">")}
+    if "@" in a:  # MT@WAR+DRK
+        slot, jobs = a.split("@")
+        return {"slots": [slot], "jobs": jobs.split("+")}
     parts = a.split("+")
     if parts[0] in ("WHM", "AST", "SCH", "SGE"):
         return {"jobs": parts}
@@ -145,7 +149,7 @@ class Sheet:
 
 
 def build(fid, f, sheets, cb):
-    wb = openpyxl.load_workbook(sheets / f"{fid}.xlsx")
+    wb = openpyxl.load_workbook(sheets / f"{f.get('book', fid)}.xlsx")
     tl = [r for r in parse(cb / (f["zone"] + ".txt"), fid) if r.get("jump") != 0]
     phases, entries, seen_id, report = f["phases"], [], Counter(), []
 
@@ -226,7 +230,7 @@ def build(fid, f, sheets, cb):
                 if not cols or not hit:
                     continue
                 done.add(cell.coordinate)
-                items, loose = parse_cell(str(cell.value), tab.get("generic", False))
+                items, loose = parse_cell(tab.get("rewrite", {}).get(cell.coordinate, str(cell.value)), tab.get("generic", False))
                 if cell.comment:
                     c = re.split(r"\n\s*-{2,}|\n\t-", cell.comment.text)[0].strip()
                     loose.append(re.sub(r"\s*\n\s*", " ", c))
@@ -239,13 +243,19 @@ def build(fid, f, sheets, cb):
                         for span in times(b[3]):
                             for it in items:
                                 add(moved.get(cell.coordinate, who[c]), it, span, b[2], f"{tab['tab']}!{cell.coordinate}", loose, tab["kind"])
+                                if r0 in tab.get("maybe", ()):
+                                    entries[-1]["maybe"] = True
     for m in f["manual"]:
         w, skills, t, label, note, carry = (*m, *[""] * (5 - len(m)), *([False] if len(m) < 6 else []))
+        maybe = label.startswith("?")
+        label = label.lstrip("?")
         for token in skills.split("+"):
             key = token.strip().lower() if token.strip().lower() in BY_KEY else find_skill(token.strip())[0]
             assert key, (fid, m, token)
             for span in times(t):
                 add(audience(w), dict(skill=key, note=note, jobs=[], carry=carry), span, label, "notes")
+                if maybe:
+                    entries[-1]["maybe"] = True
 
     # Merge the same press listed for several columns (e.g. a shared cell) into one entry.
     entries.sort(key=lambda e: (e["t"], e["skill"], e["id"]))
@@ -253,6 +263,8 @@ def build(fid, f, sheets, cb):
     data = dict(id=fid, name=f["name"], cfc=f["cfc"], territory=f["territory"], level=f["level"],
                 phases=[dict(name=n, start=s, **({"afterPrev": prov[n]} if n in prov else {}), **({"afterKill": kill[n]} if n in kill else {})) for n, s in phases],
                 timeline=tl, entries=entries)
+    if fid in BRANCHES:
+        data["branches"] = [dict(name=n, start=a, end=b, shift=s) for n, a, b, s in BRANCHES[fid]]
     text = "{\n" + ",\n".join(f'"{k}": ' + (json.dumps(v, ensure_ascii=False) if k not in ("timeline", "entries", "phases") else
            "[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in v) + "\n]") for k, v in data.items()) + "\n}\n"
     (OUT / f"{fid}.json").write_text(text, encoding="utf8", newline="\n")

@@ -34,6 +34,72 @@ BOSSES = {
     "dmu": [(307.6, ["4C32"], 307), (640.3, ["4C34", "4C35"], 330), (1089.9, ["482B"], 440), (1393.0, ["4C37"], 300)],
 }
 
+# cactbot gives each random branch its own stretch of timeline. In these fights every branch takes equally long,
+# so they fold back into one clock that matches the real fight time: (from, to, shift). Other rows are dropped.
+FOLD = {
+    "m9s": [(0, 402.0, 0), (438.5, 440, 0), (842.0, 1010, -400)],
+    "m11s": [(0, 15.6, 0), (115.8, 184.0, -100), (289.0, 317.1, -200), (522.0, 573.0, -400), (1178.0, 1670, -1000)],
+    "m12s": [(0, 342.5, 0), (449.0, 462.0, -100), (867.0, 871.0, -500), (978.0, 991.0, -600),
+             (1396.0, 1400.0, -1000), (1505.0, 1517.0, -1098.4), (3000.6, 3560, 0)],
+}
+# Ids that stand in for each other from one branch to the next.
+SWAP = {"m11s": [["B422", "B423"], ["B414", "B415"]], "m12s": [["B4D1", "B4D2", "B4CF", "B4D0"]]}
+# In the cells, Spread and Amp come in either order. The boss's cast bar tells which, five seconds ahead:
+# Spread first stays on the main clock, Amp first runs 1000 s later and comes back.
+CELL = [dict(t=t, name=n, type="Cast", ids=[i], before=4, after=4, **({"jump": j, "force": False} if j else {})) for t, n, i, j in [
+    (402.1, "--spread first--", "B39C", None), (402.1, "--amp first--", "B39D", 1402.1),
+    (409.2, "--sync--", "B39D", None), (1409.2, "--sync--", "B39C", None),
+    (424.4, "--spread first--", "B39C", None), (424.4, "--amp first--", "B39D", 1424.4),
+    (431.5, "--sync--", "B39D", None), (1431.5, "--sync--", "B39C", None)]] + [
+    dict(t=t, name=n) for t, n in [(407.9, "Ultrasonic Spread"), (415.0, "Ultrasonic Amp"), (430.2, "Ultrasonic Spread"), (437.3, "Ultrasonic Amp"),
+                                   (1407.9, "Ultrasonic Amp"), (1415.0, "Ultrasonic Spread"), (1430.2, "Ultrasonic Amp"), (1437.3, "Ultrasonic Spread")]] + [
+    dict(t=421.1, name="Hell in a Cell", type="Ability", ids=["B395"], before=8, after=8),
+    dict(t=1417.0, name="--sync--", jump=417.0, force=True), dict(t=1438.0, name="--sync--", jump=438.0, force=True)]
+BRANCHES = {"m9s": [("Amp first", 1400, 1440, 1000)]}
+# Big raidwides and busters with a cast bar, wide enough to find the clock again after a missed sync or a late join.
+WIDE = {"m9s", "m10s", "m11s", "m12s"}
+PATCHES["m9s"] = {"add": CELL}
+PATCHES["m11s"] = {"add": [
+    dict(t=25.1, name="Raw Steel (Scythe)", type="Ability", ids=["B410"], before=2.5, after=2.5),
+    dict(t=162.7, name="Raw Steel (Axe)", type="Ability", ids=["B40B"], before=2.5, after=2.5)]}
+PATCHES["m12s"] = {"add": [
+    dict(t=431.5, name="Enrage"),
+    # The second Lindwurm is already in the room in phase 1. Should it ever be taken for phase 2, the first cast puts that right.
+    dict(t=10.6, name="--sync--", type="Cast", ids=["B4D7"], before=15, after=3100),
+    dict(t=102.3, name="--sync--", type="Cast", ids=["B4D7"], before=30, after=30),
+    dict(t=234.6, name="--sync--", type="Cast", ids=["B4D7"], before=30, after=30)]}
+BOSSES["m9s"] = [(67.7, ["4AE0"], 30), (120.1, ["4ADF"], 40)]
+BOSSES["m10s"] = [(90.7, ["4B58"], 60)]
+# A pull from the checkpoint starts here: Arcadia Aflame is cast 10.2 s later.
+BOSSES["m12s"] = [(220.6, ["4AFB"], 10), (3000.5, ["4B02"], 3000.5)]
+
+
+def fold(rows, fight):
+    if fight not in FOLD:
+        return rows
+    out = []
+    for lo, hi, shift in FOLD[fight]:
+        for r in rows:
+            if lo <= r["t"] <= hi:
+                r = dict(r, t=round(r["t"] + shift, 1))
+                r.pop("jump", None), r.pop("force", None)
+                for group in SWAP.get(fight, []):
+                    if set(group) & set(r.get("ids", [])):
+                        r["ids"] = sorted(group)
+                out.append(r)
+    return out
+
+
+def widen(rows):
+    """Lets a sync reach further, up to half way to the nearest other use of the same id."""
+    every = [(r["t"], i) for r in rows for i in r.get("ids", []) + r.get("seen", [])]
+    for r in rows:
+        if r.get("type") not in ("Ability", "Cast") or r["name"].startswith("--") or "jump" in r:
+            continue
+        gap = min((abs(t - r["t"]) for t, i in every if i in r["ids"] and t != r["t"]), default=999)
+        if gap > 12:
+            r["before"], r["after"] = max(r["before"], round(min(30, gap / 2 - 1), 1)), max(r["after"], round(min(20, gap / 2 - 1), 1))
+
 
 def expand(pattern):
     m = re.search(r"\[([0-9A-F]+)\]", pattern)
@@ -88,7 +154,11 @@ def parse(path, fight):
                 if not w.group(2):
                     before = after = before / 2
             e["before"], e["after"] = before, after
+        quiet = re.match(r"#(?:Ability|StartsUsing) \{.*?id: (\[[^\]]*\]|\"[^\"]*\")", rest)
+        if quiet:  # not used to sync, but it does show where else the id turns up
+            e["seen"] = [y for x in re.findall(r'"([^"]+)"', quiet[1]) for y in expand(x)]
         rows.append(e)
+    rows = fold(rows, fight)
     patch = PATCHES.get(fight, {})
     if "drop_from" in patch:
         rows = [r for r in rows if not patch["drop_from"] <= r["t"] <= patch["drop_to"]]
@@ -103,8 +173,11 @@ def parse(path, fight):
         if row is None:
             rows.append(row := dict(name="--targetable--"))
         row.update(t=t, type="Target", ids=ids, before=before, after=10)
+    if fight in WIDE:
+        widen(rows)
     out = []
     for r in rows:
+        r.pop("seen", None)
         if isinstance(r.get("jump"), str):
             r["jump"] = labels[r["jump"]]
         # Enrage side-timelines carry no mitigation; staying put keeps the next phase anchor reachable.
