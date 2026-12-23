@@ -86,7 +86,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             DrawShared("##new", more);
             Widgets.Header("Built in");
         }
-        if (!Table("##official", ("Fight", 3), ("Phases", 0), ("Mits", 0), ("", 0)))
+        if (!Table("##official", ("Fight", 3), ("Phases", 0), ("", 0)))
             return;
         foreach (var plan in session.Plans.Where(x => session.IsBuiltIn(x.Id)).ToList())
         {
@@ -97,8 +97,6 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             Widgets.Text(current ? Widgets.Good : Vector4.One, plan.Name + (current ? "  (current)" : ""));
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(plan.Phases.Count.ToString());
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(plan.Entries.Count.ToString());
             ImGui.TableNextColumn();
             ImGui.BeginDisabled(current);
             if (ImGui.SmallButton("Use"))
@@ -120,7 +118,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
     private void DrawCommunity()
     {
         list ??= Get();
-        Widgets.Wrapped("Plans other players shared. Share your own with \"Upload to community plans\" in My Plans.");
+        Widgets.Wrapped("Plans other players shared. Share your own with \"Upload to community\" in My Plans.");
         ImGui.SetNextItemWidth(Widgets.Px(300));
         ImGui.InputTextWithHint("##search", "Search fight, plan or player", ref search, 80);
         ImGui.SameLine();
@@ -173,7 +171,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
 
     private void DrawShared(string id, List<CommunityPlan> plans)
     {
-        if (!Table(id, ("Fight", 2), ("Plan", 3), ("By", 1), ("Mits", 0), ("Changed", 0), ("Downloads", 0), ("Votes", 0), ("", 0)))
+        if (!Table(id, ("Fight", 2), ("Plan", 3), ("By", 1), ("Changed", 0), ("Downloads", 0), ("Votes", 0), ("", 0)))
             return;
         foreach (var x in plans)
         {
@@ -186,8 +184,6 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             Widgets.Tip($"{(x.About.Length > 0 ? x.About + "\n\n" : "")}{x.Phases} phase{(x.Phases == 1 ? "" : "s")}");
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(x.Author);
-            ImGui.TableNextColumn();
-            ImGui.TextUnformatted(x.Mits.ToString());
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(x.Updated);
             ImGui.TableNextColumn();

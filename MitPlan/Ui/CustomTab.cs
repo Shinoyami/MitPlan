@@ -17,7 +17,6 @@ namespace MitPlan.Ui;
 public sealed class CustomTab(Session session, Configuration config, Action save, Downloads downloads, PullRecorder recorder, Icons icons,
     Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties, Func<uint, Duty?> duty, TimelineWindow timeline)
 {
-    private const string NoName = "New plan";
     /// <summary>The timeline shown here. It may be another one than the plan that is playing.</summary>
     private string opened = "", selected = "";
     private string message = "", search = "", link = "", fileSearch = "", rowTime = "", rowName = "", typed = "";
@@ -71,11 +70,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         if (Opened is { } plan)
             DrawFight(plan);
         else
-        {
             DrawMine();
-            Widgets.Header("Or start from a sheet");
-            DrawSheet(null);
-        }
         dialog?.Draw();
         naming.Draw();
         deleting.Draw();
@@ -112,13 +107,15 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         return true;
     }
 
-    private void DrawUpload(PlanData plan)
+    /// <param name="row">In a row of the list, where the buttons are small.</param>
+    private void DrawUpload(PlanData plan, bool row)
     {
         var mine = config.Uploads.FirstOrDefault(x => x.Value.Plan == plan.Id);
         var change = mine.Value != null;
         var problem = plan.Cfc == 0 ? "Pick the fight first." : plan.Entries.Count == 0 ? "This plan has no mits yet." : "";
         ImGui.BeginDisabled(problem.Length > 0 || upload != null);
-        if (ImGui.Button(upload != null ? "Uploading..." : change ? "Update my uploaded plan" : "Upload to community plans"))
+        var text = upload != null && uploading.Plan == plan.Id ? "Uploading..." : row ? change ? "Update my upload" : "Upload to community" : change ? "Update my uploaded plan" : "Upload to community plans";
+        if (row ? ImGui.SmallButton(text) : ImGui.Button(text))
         {
             about = mine.Value?.About ?? "";
             ImGui.OpenPopup("##upload");
@@ -126,12 +123,6 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         ImGui.EndDisabled();
         if (problem.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(problem);
-        if (plan.Id != session.Plan.Id)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Use as current plan"))
-                session.Select(plan.Id);
-        }
         ImGui.SetNextWindowSize(new Vector2(Widgets.Px(430), 0));
         if (!ImGui.BeginPopup("##upload"))
             return;
@@ -150,15 +141,15 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         ImGui.InputTextWithHint("About it", "Optional, such as which strat", ref about, 300);
         if (ImGui.Button(change ? "Update" : "Upload"))
         {
-            var text = PlanShare.Write(plan);
-            if (text.Length > PlanShare.MaxText)
+            var data = PlanShare.Write(plan);
+            if (data.Length > PlanShare.MaxText)
                 Say("This plan is too big to upload.", true);
             else
             {
                 // Saved first: without the key the plan could not be changed later.
                 save();
                 (uploading, changing) = (new UploadedPlan { Plan = plan.Id, About = about.Trim() }, change ? mine.Key : null);
-                upload = downloads.Upload(config.CommunityKey, text, name.Trim(), about.Trim(), duty(plan.Cfc)?.Name ?? "", changing);
+                upload = downloads.Upload(config.CommunityKey, data, name.Trim(), about.Trim(), duty(plan.Cfc)?.Name ?? "", changing);
                 Say("");
             }
             ImGui.CloseCurrentPopup();
@@ -200,14 +191,6 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         return plan;
     }
 
-    private string FreeName()
-    {
-        var name = NoName;
-        for (var i = 2; config.CustomPlans.Any(x => x.Name == name); i++)
-            name = $"{NoName} {i}";
-        return name;
-    }
-
     private void Say(string text, bool problem = false) => (message, bad) = (text, problem);
 
     private void Changed(PlanData plan)
@@ -247,20 +230,93 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Say($"Made {name}.");
     }
 
-    /// <summary>The player's plans, to open one.</summary>
+    private const string PriorityTip = "Uses this plan when you enter its fight. Without a plan with priority, the official one is used. Only one plan for each fight can have it.";
+
     private void DrawMine()
     {
         if (config.CustomPlans.Count == 0)
             return;
         Widgets.Header("My plans");
-        foreach (var x in config.CustomPlans.ToList())
+        // One line of buttons if the window is wide enough for it, or else two.
+        var style = ImGui.GetStyle();
+        float Wide(params string[] texts) => texts.Sum(x => ImGui.CalcTextSize(x).X + style.FramePadding.X * 2) + style.ItemSpacing.X * (texts.Length - 1);
+        var (first, second) = (Wide("Remove priority", "Edit", "Delete"), Wide("Make a copy", "Upload to community"));
+        var one = first + second + style.ItemSpacing.X;
+        var split = ImGui.GetContentRegionAvail().X < one + Widgets.Px(330);
+        if (!ImGui.BeginTable("##mine", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY))
+            return;
+        ImGui.TableSetupScrollFreeze(0, 1);
+        ImGui.TableSetupColumn("Plan", ImGuiTableColumnFlags.WidthStretch, 3);
+        ImGui.TableSetupColumn("Fight", ImGuiTableColumnFlags.WidthStretch, 3);
+        ImGui.TableSetupColumn("Phases", ImGuiTableColumnFlags.WidthFixed, Widgets.Px(55));
+        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, split ? Math.Max(first, second) : one);
+        ImGui.TableHeadersRow();
+        foreach (var plan in config.CustomPlans.ToList())
         {
-            var fight = x.Cfc == 0 ? "no fight ID" : duty(x.Cfc)?.Name ?? $"duty {x.Cfc}";
-            if (!ImGui.Selectable($"{x.Name}  ({fight}){(session.HasPriority(x) ? "  Priority" : "")}##{x.Id}"))
-                continue;
-            Open(x);
-            Say("");
+            ImGui.PushID(plan.Id);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            var (current, priority) = (plan.Id == session.Plan.Id, session.HasPriority(plan));
+            ImGui.PushStyleColor(ImGuiCol.Text, current ? Widgets.Good : Vector4.One);
+            Widgets.Wrapped(Named(plan) + (priority ? "  (priority)" : "") + (current ? "  (current)" : ""));
+            ImGui.PopStyleColor();
+            ImGui.TableNextColumn();
+            if (plan.Cfc == 0)
+                Widgets.Text(Widgets.Now, "No fight ID");
+            else
+                Widgets.Wrapped(duty(plan.Cfc)?.Name ?? $"Duty {plan.Cfc}");
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(plan.Phases.Count.ToString());
+            ImGui.TableNextColumn();
+            ImGui.BeginDisabled(plan.Cfc == 0);
+            if (ImGui.SmallButton(priority ? "Remove priority" : "Use as priority"))
+                GivePriority(plan, !priority);
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(plan.Cfc == 0 ? "Press Edit and select a fight ID first." : PriorityTip);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Edit"))
+            {
+                Open(plan);
+                Say("");
+            }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Delete"))
+                AskDelete(plan);
+            if (!split)
+                ImGui.SameLine();
+            if (ImGui.SmallButton("Make a copy"))
+                AskCopy(plan);
+            ImGui.SameLine();
+            DrawUpload(plan, true);
+            ImGui.PopID();
         }
+        ImGui.EndTable();
+    }
+
+    private static string Named(PlanData plan) => string.IsNullOrWhiteSpace(plan.Name) ? "(no name)" : plan.Name;
+
+    private void GivePriority(PlanData plan, bool on)
+    {
+        session.SetPriority(plan, on);
+        var used = session.ForDuty(plan.Cfc)!;
+        // Already inside: it counts right away.
+        if (currentDuty()?.Cfc == plan.Cfc && session.Clock.State == ClockState.Stopped)
+            session.Select(used.Id);
+        Say($"{Named(used)} is used when you enter {duty(plan.Cfc)?.Name ?? "this fight"}.");
+    }
+
+    private void AskCopy(PlanData plan) => naming.AskCopy(Named(plan), name => Add(session.CopyOf(plan.Id, name), $"Saved {name}. This is the copy."));
+
+    private void AskDelete(PlanData plan)
+    {
+        var shared = config.Uploads.Any(x => x.Value.Plan == plan.Id);
+        deleting.Ask($"Delete {Named(plan)}?", "This cannot be undone." + (shared ? "\nThe plan you uploaded stays in Community Mit Plan. You can delete it there." : ""), () =>
+        {
+            session.DeleteCustom(plan.Id);
+            opened = "";
+            Say($"Deleted {Named(plan)}.");
+        });
     }
 
     /// <summary>Picks the duty of a plan from the saved ones, or from all by name or ID. It counts once it is saved.</summary>
@@ -315,8 +371,6 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             var priority = session.HasPriority(plan);
             session.SetPriority(plan, false);
             (plan.Cfc, plan.Territory, plan.Level) = (duty.Cfc, duty.Territory, duty.Level);
-            if (plan.Name.StartsWith(NoName, StringComparison.Ordinal))
-                plan.Name = duty.Name;
             var undo = ReferenceEquals(readInto, plan);
             Changed(plan);
             if (priority && session.ForDuty(duty.Cfc) is { } other && !session.HasPriority(other))
@@ -350,15 +404,8 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             ImGui.SameLine();
             var priority = session.HasPriority(plan);
             if (ImGui.Checkbox("Priority", ref priority))
-            {
-                session.SetPriority(plan, priority);
-                var used = session.ForDuty(plan.Cfc)!;
-                // Already inside: it counts right away.
-                if (currentDuty()?.Cfc == plan.Cfc && session.Clock.State == ClockState.Stopped)
-                    session.Select(used.Id);
-                Say($"{used.Name} is used when you enter this fight.");
-            }
-            Widgets.Tip("Uses this plan when you enter its fight. Without a plan with priority, the official one is used. Only one plan for each fight can have it.");
+                GivePriority(plan, priority);
+            Widgets.Tip(PriorityTip);
         }
         if (changingDuty)
             DrawDuty(plan);
@@ -367,20 +414,18 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Widgets.Tip("Opens what the enemies did in a logged pull. Every line has a Sync button, to pick the part of this plan it belongs to.");
         ImGui.SameLine();
         if (ImGui.Button("Make a copy"))
-            naming.AskCopy(plan.Name, name => Add(session.CopyOf(plan.Id, name), $"Saved {name}. This is the copy."));
+            AskCopy(plan);
         ImGui.SameLine();
         if (ImGui.Button("Delete"))
-        {
-            var shared = config.Uploads.Any(x => x.Value.Plan == plan.Id);
-            deleting.Ask($"Delete {plan.Name}?", "This cannot be undone." + (shared ? "\nThe plan you uploaded stays in Community Mit Plan. You can delete it there." : ""), () =>
-            {
-                session.DeleteCustom(plan.Id);
-                opened = "";
-                Say($"Deleted {plan.Name}.");
-            });
-        }
+            AskDelete(plan);
         ImGui.SameLine();
-        DrawUpload(plan);
+        DrawUpload(plan, false);
+        if (plan.Id != session.Plan.Id)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Use as current plan"))
+                session.Select(plan.Id);
+        }
 
         if (!ImGui.BeginTabBar("##custom"))
             return;
@@ -753,9 +798,9 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     // ------------------------------------------------------------------------------------------------ sheet
 
     /// <param name="plan">Null to make a new timeline once the sheet was read.</param>
-    private void Start(PlanData? plan, Task<(List<SheetTable> Tables, PlanData? Own, List<string> Problems)> reading)
+    private void Start(PlanData plan, Task<(List<SheetTable> Tables, PlanData? Own, List<string> Problems)> reading)
     {
-        (sheet, sheetFor, tables) = (reading, plan?.Id ?? "", []);
+        (sheet, sheetFor, tables) = (reading, plan.Id, []);
         Say("");
     }
 
@@ -765,9 +810,8 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         if (sheet is not { IsCompleted: true } done)
             return;
         sheet = null;
-        var plan = config.CustomPlans.FirstOrDefault(x => x.Id == sheetFor);
-        // It was deleted in the meantime.
-        if (plan is null && sheetFor.Length > 0)
+        // It may have been deleted in the meantime.
+        if (config.CustomPlans.FirstOrDefault(x => x.Id == sheetFor) is not { } plan)
             return;
         if (!done.IsCompletedSuccessfully)
             Say("The sheet could not be read: " + Problem(done), true);
@@ -776,15 +820,13 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             if (own.Entries.Count == 0 && own.Timeline.Count == 0)
                 Say(done.Result.Problems.FirstOrDefault() ?? "That sheet is still empty, so nothing was changed.", true);
             else
-                Take(plan ?? New(FreeName()), own, done.Result.Problems);
+                Take(plan, own, done.Result.Problems);
         }
         else
         {
             (tables, tablesFor) = (done.Result.Tables, "");
             if (tables.Count == 0)
                 Say("No mitigation was found in that sheet. It needs the layout of the preset, or a table with role columns (MT, OT, D1, Scholar...).", true);
-            else if (plan is null)
-                New(FreeName());
         }
     }
 
@@ -806,7 +848,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Changed(plan);
     }
 
-    private void DrawSheet(PlanData? plan)
+    private void DrawSheet(PlanData plan)
     {
         Widgets.Header("1. Fill in the preset");
         if (ImGui.Button("Open the preset"))
@@ -829,19 +871,18 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             if (Downloads.SheetUrl(link) == Downloads.SheetUrl(Downloads.Preset))
                 Say("That is the empty preset. Paste the link of your own copy.", true);
             else
-                Start(plan, downloads.Sheet(link, session.Book, plan?.Level ?? 100));
+                Start(plan, downloads.Sheet(link, session.Book, plan.Level));
         }
         ImGui.EndDisabled();
         Widgets.Wrapped("In Google Sheets, press Share and set General access to \"Anyone with the link\", or MitPlan cannot read it.");
         if (ImGui.Button("Choose a file from my PC..."))
         {
             dialog ??= new FileDialogManager();
-            var id = plan?.Id;
+            var id = plan.Id;
             dialog.OpenFileDialog("Choose your mit sheet", "Excel sheet{.xlsx}", (ok, path) =>
             {
-                var to = config.CustomPlans.FirstOrDefault(x => x.Id == id);
-                if (ok && sheet is null && (to != null || id is null))
-                    Start(to, Downloads.SheetFile(path, session.Book, to?.Level ?? 100));
+                if (ok && sheet is null && config.CustomPlans.FirstOrDefault(x => x.Id == id) is { } to)
+                    Start(to, Downloads.SheetFile(path, session.Book, to.Level));
             });
         }
         ImGui.EndDisabled();
@@ -849,8 +890,6 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Widgets.Text(Widgets.Dim, "In Google Sheets: File > Download > Microsoft Excel (.xlsx)");
         if (sheet != null)
             Widgets.Text(Widgets.Dim, "Reading the sheet...");
-        if (plan is null)
-            return;
         // Every change makes a new plan object. After one, going back would lose it.
         if (before != null && ReferenceEquals(readInto, plan))
         {

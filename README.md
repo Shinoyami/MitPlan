@@ -38,10 +38,10 @@ MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, T
 - **Official Mit Plan.** The ones that come with MitPlan. They cannot be changed, but "Make a copy" gives you your own version that can.
 - **Community Mit Plan.** The ones players shared. "Make a copy" saves one to My Plans, no account needed.
 
-When you enter a fight, MitPlan changes to its official plan. To use your own instead, tick "Priority" on it in My Plans. You can still pick any other
+When you enter a fight, MitPlan changes to its official plan. To use your own instead, press "Use as priority" on it in My Plans. You can still pick any other
 plan once you are inside.
 
-To share a plan, press "Upload to community plans" in My Plans. No account is needed, and your name is optional. The plan is public and in the
+To share a plan, press "Upload to community" in My Plans. No account is needed, and your name is optional. The plan is public and in the
 list about a minute later. You can upload one plan a day for each fight, change an uploaded one at any time with "Update my uploaded plan", and delete it in the community list.
 Vote for other plans with the arrows, and sort them by votes, downloads or date. Making a copy counts as a download, once for each player. MitPlan makes a random key to know your uploads, votes and downloads by, so they are
 lost if you delete its settings. Plans are kept in [MitPlanCommunity](https://github.com/Shinoyami/MitPlanCommunity).
@@ -50,12 +50,12 @@ lost if you delete its settings. Plans are kept in [MitPlanCommunity](https://gi
 
 My Plans adds a fight MitPlan does not have, or your own plan for one it has. Everything in it also works inside a duty and during a pull:
 
-1. Under "Mit sheet", open the [preset](https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/), make a copy and
-   write in the mechanics, their times and the mits.
-2. Paste the link of your copy, shared with anyone who has the link, or choose the .xlsx file from your PC. MitPlan fills in the timeline and mits.
-   You can also write a name in My Plans, press "New plan" and write the plan in the plugin.
-3. Press "Select the fight ID" at any time, click a fight and press Save. Every fight you enter is saved in that list, and you can search all others.
-   From then on the plan is used whenever you enter that fight. If the fight also has an official plan, tick "Priority" to use yours.
+1. Write a name in My Plans and press "New plan". It opens right away, and "Edit" in the list opens it again.
+2. Press "Select the fight ID", click a fight and press Save. Every fight you enter is saved in that list, and you can search all others.
+   From then on the plan is used whenever you enter that fight. If the fight also has an official plan, press "Use as priority" to use yours.
+3. Write the plan in the plugin, or fill it from a sheet: under "Mit sheet", open the
+   [preset](https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/), make a copy and write in the mechanics, their times and the mits.
+   Then paste the link of your copy, shared with anyone who has the link, or choose the .xlsx file from your PC.
 
 What else there is:
 
