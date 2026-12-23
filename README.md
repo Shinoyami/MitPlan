@@ -2,6 +2,15 @@
 
 MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, TOP, FRU, DMU and M9S to M12S.
 
+## Install
+
+1. Open Dalamud Settings with `/xlsettings` and go to the **Experimental** tab.
+2. Add this custom plugin repository:
+
+   `https://raw.githubusercontent.com/Shinoyami/DalamudPlugins/main/pluginmaster.json`
+
+3. Save, open `/xlplugins` and install **MitPlan**.
+
 ## How it works
 
 - **One press, many hits.** A callout shows at the last moment that still covers every hit the skill can reach.
@@ -65,11 +74,11 @@ A press that is still on cooldown from an earlier one in the same phase is marke
 
 ## Code
 
-- `Core` has the rules: schedule, clock, callouts, plan format. It does not use Dalamud and is tested in `tests/MitPlan.Tests`
+- `MitPlan/Core` has the rules: schedule, clock, callouts, plan format. It does not use Dalamud and is tested in `tests/MitPlan.Tests`
   (`dotnet test`).
-- `Game` reads the fight, `Ui` draws.
-- `Data/*.json` are the plans. `tools/mitplan-data/build_data.py` builds them from exported sheets and cactbot timelines;
-  `Data/skills.json` is written by hand.
+- `MitPlan/Game` reads the fight, `MitPlan/Ui` draws.
+- `MitPlan/Data/*.json` are the plans. `tools/mitplan-data/build_data.py` builds them from exported sheets and cactbot timelines;
+  `MitPlan/Data/skills.json` is written by hand.
 
 ## Credits
 
