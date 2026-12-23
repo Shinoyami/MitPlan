@@ -54,10 +54,11 @@ public sealed class Plugin : IDalamudPlugin
         overlay = new Overlay(session, config, icons, speaker, Cooldown.Of, Save);
         watcher = new CombatWatcher(session, config, framework, condition, objects, dutyState, chat, data, interop, log);
         recorder = new PullRecorder(config, session, watcher, framework, condition, objects, dutyState, data, log, Path.Combine(pluginInterface.ConfigDirectory.FullName, "pulls"), () => Duty(CurrentCfc));
-        main = new MainWindow(session, config, overlay, icons, Save, downloads, recorder, () => Duty(CurrentCfc), FindDuties);
+        main = new MainWindow(session, config, overlay, icons, Save, downloads, recorder, () => Duty(CurrentCfc), FindDuties, Duty);
         setup = new SetupWindow(session, objects);
         windows.AddWindow(main);
         windows.AddWindow(setup);
+        windows.AddWindow(main.Timeline);
 
         import = pluginInterface.GetIpcProvider<string, bool>("MitPlan.ImportFightJson");
         import.RegisterFunc(ImportRecording);
@@ -105,7 +106,7 @@ public sealed class Plugin : IDalamudPlugin
             Remember(row);
     }
 
-    /// <summary>Saves the duty for the list in "My fights".</summary>
+    /// <summary>Saves the duty for the list in "My Plans".</summary>
     private void Remember(ContentFinderCondition row)
     {
         var here = Describe(row);
@@ -117,7 +118,7 @@ public sealed class Plugin : IDalamudPlugin
             config.SeenDuties.RemoveRange(100, config.SeenDuties.Count - 100);
         Save();
         if (first && session.ForDuty(here.Cfc) is null)
-            chat.Print($"Saved {here.Name} (ID {here.Cfc}). Pick it under /mitplan, My fights, to add your mit sheet.", "MitPlan");
+            chat.Print($"Saved {here.Name} (ID {here.Cfc}). To add your mit sheet, open /mitplan, Mit Plan List, My Plans.", "MitPlan");
     }
 
     private void Save() => pluginInterface.SavePluginConfig(config);

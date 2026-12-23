@@ -113,8 +113,8 @@ public class ScheduleTests
         var edits = new PlanEdits();
         var changed = plan.Entries[0].Clone();
         changed.T = changed.End = 140;
-        edits.Set(changed);
-        edits.Remove("e1");
+        edits.Changed[changed.Id] = changed;
+        edits.Removed.Add("e1");
         edits.Added.Add(new Entry { Id = "new", T = 300, End = 300, Skill = "rampart" });
         Assert.Equal([140, 300], edits.Apply(plan).Entries.Select(x => x.T));
         Assert.Equal(120, plan.Entries[0].T);

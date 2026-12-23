@@ -27,13 +27,14 @@ public sealed class Session
         Book = new SkillBook(Resource("skills.json"));
         foreach (var id in BuiltIn)
             original[id] = JsonSerializer.Deserialize<PlanData>(Resource(id + ".json"), PlanData.Json)!;
+        KeepOldEdits();
         Plan = null!;
         Clock = null!;
         Select(config.PlanId);
     }
 
     public SkillBook Book { get; }
-    /// <summary>The selected plan with the player's edits.</summary>
+    /// <summary>The selected plan.</summary>
     public PlanData Plan { get; private set; }
     public FightClock Clock { get; private set; }
     public Callouts Callouts { get; } = new();
@@ -45,7 +46,8 @@ public sealed class Session
     public IEnumerable<PlanData> Plans => BuiltIn.Select(x => original[x]).Concat(config.CustomPlans);
     public bool IsBuiltIn(string id) => original.ContainsKey(id);
     public PlanData? ForDuty(uint cfc) => cfc == 0 ? null
-        : Plans.FirstOrDefault(x => x.Cfc == cfc && x.Id == config.PlanId) ?? Plans.FirstOrDefault(x => x.Cfc == cfc);
+        : Plans.FirstOrDefault(x => x.Cfc == cfc && x.Id == config.PlanId)
+          ?? Plans.FirstOrDefault(x => x.Cfc == cfc && x.Id == config.Chosen.GetValueOrDefault(cfc)) ?? Plans.FirstOrDefault(x => x.Cfc == cfc);
 
     public double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency + skipped;
     public double Time => Clock.Time(Now);
@@ -53,9 +55,11 @@ public sealed class Session
     public void Select(string id)
     {
         var plan = Plans.FirstOrDefault(x => x.Id == id) ?? original["dmu"];
-        if (config.PlanId != plan.Id)
+        if (config.PlanId != plan.Id || plan.Cfc != 0 && config.Chosen.GetValueOrDefault(plan.Cfc) != plan.Id)
         {
             config.PlanId = plan.Id;
+            if (plan.Cfc != 0)
+                config.Chosen[plan.Cfc] = plan.Id;
             save();
         }
         Testing = false;
@@ -73,70 +77,63 @@ public sealed class Session
         Rebuild();
     }
 
-    /// <summary>Applies edits and settings to the schedule.</summary>
+    /// <summary>Applies the plan and the settings to the schedule.</summary>
     public void Rebuild()
     {
-        var plan = Plans.First(x => x.Id == config.PlanId);
-        Plan = config.Edits.TryGetValue(plan.Id, out var edits) ? edits.Apply(plan) : plan;
+        Plan = Plans.First(x => x.Id == config.PlanId);
         // A clock that is running keeps its place, so a plan can be edited during the fight.
         Clock.Use(Plan);
         Schedule = Core.Schedule.Build(Plan, Book, Player, config.MaxLead);
         Callouts.Load([.. Schedule.Where(x => (config.ShowPersonal || !x.Skill.Def.Personal) && (config.ShowHealing || !x.Skill.Def.Heal))]);
     }
 
-    public PlanEdits EditsFor(string id)
+    /// <summary>Official plans could be changed once. Those changes become a plan of the player's own, which is used where the changed one was.</summary>
+    private void KeepOldEdits()
     {
-        if (!config.Edits.TryGetValue(id, out var edits))
-            config.Edits[id] = edits = new PlanEdits();
-        return edits;
+        if (config.Edits.Count == 0)
+            return;
+        foreach (var (id, edits) in config.Edits.Where(x => x.Value is { Any: true } && IsBuiltIn(x.Key)).ToList())
+        {
+            var copy = Copy(edits.Apply(original[id]), $"{original[id].Name} (my changes)");
+            config.CustomPlans.Add(copy);
+            if (config.PlanId == id)
+                config.PlanId = copy.Id;
+            if (config.Chosen.GetValueOrDefault(copy.Cfc, id) == id)
+                config.Chosen[copy.Cfc] = copy.Id;
+        }
+        config.Edits.Clear();
+        save();
     }
 
+    /// <summary>A copy of a plan that shares nothing with it.</summary>
+    public PlanData CopyOf(string id, string name) => Copy(Plans.First(x => x.Id == id), name);
+
+    private static PlanData Copy(PlanData plan, string name)
+    {
+        var copy = JsonSerializer.Deserialize<PlanData>(JsonSerializer.Serialize(plan, PlanData.Json), PlanData.Json)!;
+        (copy.Id, copy.Name) = ("custom-" + Guid.NewGuid().ToString("N"), name);
+        return copy;
+    }
+
+    /// <summary>Official plans stay as they are. Only the player's own can be changed.</summary>
     public void SaveEntry(Entry entry)
     {
+        if (config.CustomPlans.FirstOrDefault(x => x.Id == Plan.Id) is not { } custom)
+            return;
         entry.Phase = Plan.PhaseAt(entry.T);
-        if (config.CustomPlans.FirstOrDefault(x => x.Id == Plan.Id) is { } custom)
-        {
-            custom.Entries.RemoveAll(x => x.Id == entry.Id);
-            custom.Entries.Add(entry);
-            Replace(custom);
-        }
-        else if (original[Plan.Id].Entries.Any(x => x.Id == entry.Id))
-            EditsFor(Plan.Id).Set(entry);
-        else
-        {
-            var edits = EditsFor(Plan.Id);
-            edits.Added.RemoveAll(x => x.Id == entry.Id);
-            edits.Added.Add(entry);
-        }
+        custom.Entries.RemoveAll(x => x.Id == entry.Id);
+        custom.Entries.Add(entry);
+        Replace(custom);
         save();
         Rebuild();
     }
 
     public void DeleteEntry(string id)
     {
-        if (config.CustomPlans.FirstOrDefault(x => x.Id == Plan.Id) is { } custom)
-        {
-            custom.Entries.RemoveAll(x => x.Id == id);
-            Replace(custom);
-        }
-        else
-            EditsFor(Plan.Id).Remove(id);
-        save();
-        Rebuild();
-    }
-
-    public void RestoreEntry(string id)
-    {
-        var edits = EditsFor(Plan.Id);
-        edits.Changed.Remove(id);
-        edits.Removed.Remove(id);
-        save();
-        Rebuild();
-    }
-
-    public void ResetPlan()
-    {
-        config.Edits.Remove(Plan.Id);
+        if (config.CustomPlans.FirstOrDefault(x => x.Id == Plan.Id) is not { } custom)
+            return;
+        custom.Entries.RemoveAll(x => x.Id == id);
+        Replace(custom);
         save();
         Rebuild();
     }

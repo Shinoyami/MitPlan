@@ -9,7 +9,7 @@ using MitPlan.Game;
 namespace MitPlan.Ui;
 
 /// <summary>MitPlan's own sheet as a grid: a row for every mechanic, a column for every job.</summary>
-public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> changed)
+public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> changed, TimelineWindow timeline)
 {
     private static readonly string[] Groups = ["All jobs", "My job", "TANK", "HEALER", "MELEE", "RANGED", "CASTER"];
 
@@ -23,7 +23,7 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
     private bool filled;
     private (SheetLine Line, string Job)? cell;
     private SheetLine? row;
-    private int phase;
+    private int phase, shown;
 
     public void Draw(PlanData plan, bool personal)
     {
@@ -48,31 +48,30 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
             return;
         }
         var open = "";
-        if (ImGui.BeginTable("##sheet", 2 + jobs.Length, ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable))
+        DrawTabs(plan);
+        var p = shown;
+        if (ImGui.Button("Add a mechanic"))
+            (phase, row, time, last, mechanic, problem, open) = (p, null, "", "", "", "", "row");
+        Widgets.Tip("Adds a row to this phase.");
+        ImGui.SameLine();
+        Widgets.Text(Widgets.Dim, "\"Separate phase\" moves a mechanic and everything below it to a new phase.");
+        if (ImGui.BeginTable("##sheet", 3 + jobs.Length, ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable))
         {
-            ImGui.TableSetupScrollFreeze(2, 1);
+            ImGui.TableSetupScrollFreeze(3, 1);
             ImGui.TableSetupColumn("Time", ImGuiTableColumnFlags.WidthFixed, Widgets.Px(62));
             ImGui.TableSetupColumn("Mechanic", ImGuiTableColumnFlags.WidthFixed, Widgets.Px(190));
+            ImGui.TableSetupColumn("##separate", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, Widgets.Px(102));
             foreach (var job in jobs)
                 ImGui.TableSetupColumn(job, ImGuiTableColumnFlags.WidthFixed, Widgets.Px(150));
             ImGui.TableHeadersRow();
-            for (var p = 0; p < plan.Phases.Count; p++)
+            // There is nothing to separate the first one from.
+            var top = double.NaN;
+            foreach (var line in lines.Where(x => plan.PhaseAt(x.T) == p))
             {
-                ImGui.PushID(p);
-                ImGui.TableNextRow();
-                ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(ImGuiCol.TableHeaderBg));
-                ImGui.TableNextColumn();
-                if (ImGui.SmallButton("+ Row"))
-                {
-                    (phase, row, time, last, mechanic, problem, open) = (p, null, "", "", "", "", "row");
-                }
-                Widgets.Tip("Adds a mechanic to this phase.");
-                ImGui.TableNextColumn();
-                Widgets.Text(Widgets.Soon, plan.Phases[p].Name);
-                foreach (var line in lines)
-                    if (plan.PhaseAt(line.T) == p && (!filled || jobs.Any(x => Text(line, x, personal).Length > 0)))
-                        DrawLine(plan, line, jobs, personal, plan.Phases[p].Start, ref open);
-                ImGui.PopID();
+                if (double.IsNaN(top))
+                    top = line.T;
+                if (!filled || jobs.Any(x => Text(line, x, personal).Length > 0))
+                    DrawLine(plan, line, jobs, personal, plan.Phases[p].Start, line.T > top, ref open);
             }
             ImGui.EndTable();
         }
@@ -91,6 +90,22 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
         }
     }
 
+    private void DrawTabs(PlanData plan)
+    {
+        var made = timeline.TakeSeparated(plan);
+        if (ImGui.BeginTabBar("##phases", ImGuiTabBarFlags.FittingPolicyScroll))
+        {
+            for (var i = 0; i < plan.Phases.Count; i++)
+                if (ImGui.BeginTabItem($"{plan.Phases[i].Name}##phase{i}", i == made ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
+                {
+                    shown = i;
+                    ImGui.EndTabItem();
+                }
+            ImGui.EndTabBar();
+        }
+        shown = Math.Min(made ?? shown, plan.Phases.Count - 1);
+    }
+
     private string Text(SheetLine line, string job, bool personal)
     {
         if (!texts.TryGetValue((line, job, personal), out var text))
@@ -98,7 +113,7 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
         return text;
     }
 
-    private void DrawLine(PlanData plan, SheetLine line, string[] jobs, bool personal, double start, ref string open)
+    private void DrawLine(PlanData plan, SheetLine line, string[] jobs, bool personal, double start, bool separate, ref string open)
     {
         ImGui.PushID(HashCode.Combine(line));
         ImGui.TableNextRow();
@@ -111,6 +126,13 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
             (time, last) = (Widgets.Clock(line.T - start), line.End > line.T ? Widgets.Clock(line.End - start) : "");
         }
         Widgets.Tip((line.End > line.T ? $"Until {Widgets.Clock(line.End - start)}. " : "") + "Click to change or delete this row.");
+        ImGui.TableNextColumn();
+        if (separate)
+        {
+            if (ImGui.SmallButton("Separate phase"))
+                timeline.Separate(plan, line.T, line.Mech);
+            Widgets.Tip("Moves this mechanic and everything below it to a new phase. You pick what the phase begins with in a logged pull, so that MitPlan knows when it starts.");
+        }
         foreach (var job in jobs)
         {
             if (!ImGui.TableNextColumn())

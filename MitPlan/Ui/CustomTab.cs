@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Numerics;
 using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
@@ -13,12 +15,16 @@ namespace MitPlan.Ui;
 
 /// <summary>The player's own timelines: mitigation read from a sheet, phases, and the duty they are for, which can be picked last.</summary>
 public sealed class CustomTab(Session session, Configuration config, Action save, Downloads downloads, PullRecorder recorder, Icons icons,
-    Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties)
+    Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties, Func<uint, Duty?> duty, TimelineWindow timeline)
 {
-    private const string NoName = "New timeline";
+    private const string NoName = "New plan";
     /// <summary>The timeline shown here. It may be another one than the plan that is playing.</summary>
     private string opened = "", selected = "";
     private string message = "", search = "", link = "", fileSearch = "", rowTime = "", rowName = "", typed = "";
+    private string about = "";
+    private Task<int>? upload;
+    private UploadedPlan uploading = new();
+    private int? changing;
     private bool bad, changingDuty, openSheet;
     private List<Duty> found = [];
     private Task<(List<SheetTable> Tables, PlanData? Own, List<string> Problems)>? sheet;
@@ -32,6 +38,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     private FileDialogManager? dialog;
     private int placed;
     private TimelineRow? editing;
+    private readonly CopyPopup copy = new(config);
     private SheetGrid? grid;
     private PlanData? before, readInto;
     private List<string> unread = [];
@@ -39,6 +46,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     public void Draw()
     {
         Finish();
+        FinishUpload();
         // Follows a fight that was entered or picked elsewhere.
         if (selected != session.Plan.Id)
         {
@@ -55,10 +63,11 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             DrawFight(plan);
         else
         {
-            Widgets.Wrapped("Add your sheet below, or press \"New timeline\" to write one here. You can pick the fight it is for at any time.");
+            Widgets.Wrapped("Add your sheet below, or press \"New plan\" to write one here. You can pick the fight it is for at any time.");
             DrawSheet(null);
         }
         dialog?.Draw();
+        copy.Draw();
     }
 
     private PlanData? Opened => config.CustomPlans.FirstOrDefault(x => x.Id == opened);
@@ -70,6 +79,101 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         var here = currentDuty()?.Cfc ?? 0;
         if (session.Clock.State == ClockState.Stopped && (session.ForDuty(here) is null || plan.Cfc == here))
             session.Select(plan.Id);
+    }
+
+    /// <summary>Takes in a plan from another list and shows it.</summary>
+    public void Add(PlanData plan, string said)
+    {
+        plan.Id = "custom-" + Guid.NewGuid().ToString("N");
+        session.AddCustom(plan, false);
+        Open(plan);
+        Say(said);
+    }
+
+    /// <summary>Shows the player's own copy of a plan they uploaded.</summary>
+    /// <returns>False if there is none any more.</returns>
+    public bool ShowUploaded(int id)
+    {
+        if (config.CustomPlans.FirstOrDefault(x => x.Id == config.Uploads.GetValueOrDefault(id)?.Plan) is not { } plan)
+            return false;
+        Open(plan);
+        Say("Change it here, then press \"Update my uploaded plan\".");
+        return true;
+    }
+
+    private void DrawUpload(PlanData plan)
+    {
+        var mine = config.Uploads.FirstOrDefault(x => x.Value.Plan == plan.Id);
+        var change = mine.Value != null;
+        var problem = plan.Cfc == 0 ? "Pick the fight first." : plan.Entries.Count == 0 ? "This plan has no mits yet." : "";
+        ImGui.BeginDisabled(problem.Length > 0 || upload != null);
+        if (ImGui.Button(upload != null ? "Uploading..." : change ? "Update my uploaded plan" : "Upload to community plans"))
+        {
+            about = mine.Value?.About ?? "";
+            ImGui.OpenPopup("##upload");
+        }
+        ImGui.EndDisabled();
+        if (problem.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(problem);
+        if (plan.Id != session.Plan.Id)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Use as current plan"))
+                session.Select(plan.Id);
+        }
+        ImGui.SetNextWindowSize(new Vector2(Widgets.Px(430), 0));
+        if (!ImGui.BeginPopup("##upload"))
+            return;
+        Widgets.Header(change ? "Update my uploaded plan" : "Upload to community plans");
+        Widgets.Wrapped(change
+            ? "This replaces your plan in Community Mit Plan with the one you have here. Its votes stay."
+            : $"\"{plan.Name}\" will be public for everyone in Community Mit Plan. You can upload one plan a day for each fight, and change it whenever you want.");
+        var name = config.UploadName;
+        ImGui.SetNextItemWidth(Widgets.Px(260));
+        if (ImGui.InputTextWithHint("Your name", "Optional", ref name, 40))
+            config.UploadName = name;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            save();
+        Widgets.Tip("Everybody can see it. Leave it empty to upload as Anonymous.");
+        ImGui.SetNextItemWidth(Widgets.Px(260));
+        ImGui.InputTextWithHint("About it", "Optional, such as which strat", ref about, 300);
+        if (ImGui.Button(change ? "Update" : "Upload"))
+        {
+            var text = PlanShare.Write(plan);
+            if (text.Length > PlanShare.MaxText)
+                Say("This plan is too big to upload.", true);
+            else
+            {
+                // Saved first: without the key the plan could not be changed later.
+                save();
+                (uploading, changing) = (new UploadedPlan { Plan = plan.Id, About = about.Trim() }, change ? mine.Key : null);
+                upload = downloads.Upload(config.CommunityKey, text, name.Trim(), about.Trim(), duty(plan.Cfc)?.Name ?? "", changing);
+                Say("");
+            }
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndPopup();
+    }
+
+    private void FinishUpload()
+    {
+        if (upload is not { IsCompleted: true } done)
+            return;
+        upload = null;
+        if (done.IsCompletedSuccessfully)
+        {
+            config.Uploads[done.Result] = uploading;
+            save();
+            Say(changing != null ? "Updated. The community list shows it in about a minute." : "Uploaded. It is in Community Mit Plan in about a minute.");
+            return;
+        }
+        // It was taken off the list, so it can be uploaded as a new one.
+        if (changing is { } id && done.Exception?.GetBaseException() is HttpRequestException { StatusCode: HttpStatusCode.Gone or HttpStatusCode.NotFound })
+        {
+            config.Uploads.Remove(id);
+            save();
+        }
+        Say((changing != null ? "The plan was not updated. " : "The plan was not uploaded. ") + Problem(done), true);
     }
 
     private PlanData New(string name, Duty? duty = null)
@@ -119,7 +223,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     private void DrawPick(PlanData? plan)
     {
         ImGui.SetNextItemWidth(Widgets.Px(420));
-        if (ImGui.BeginCombo("##fight", plan is null ? "Pick one of your timelines..." : Title(plan.Cfc, plan.Name)))
+        if (ImGui.BeginCombo("##fight", plan is null ? "Pick one of your plans..." : Title(plan.Cfc, plan.Name)))
         {
             foreach (var x in config.CustomPlans.ToList())
                 if (ImGui.Selectable($"{Title(x.Cfc, x.Name)}##{x.Id}", x.Id == plan?.Id) && x.Id != plan?.Id)
@@ -134,15 +238,15 @@ public sealed class CustomTab(Session session, Configuration config, Action save
                 if (ImGui.Selectable($"{Title(duty.Cfc, duty.Name)}##seen{duty.Cfc}"))
                 {
                     New(duty.Name, duty);
-                    Say($"Made a timeline for {duty.Name}.");
+                    Say($"Made a plan for {duty.Name}.");
                 }
             ImGui.EndCombo();
         }
         ImGui.SameLine();
-        if (ImGui.Button("New timeline"))
+        if (ImGui.Button("New plan"))
         {
             New(FreeName());
-            Say("Made an empty timeline. You can pick the fight it is for at any time.");
+            Say("Made an empty plan. You can pick the fight it is for at any time.");
         }
     }
 
@@ -187,7 +291,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             if (undo)
                 readInto = now;
             Open(now);
-            Say($"This timeline is for {duty.Name}. It is chosen by itself when you enter it.");
+            Say($"This plan is for {duty.Name}. It is chosen by itself when you enter it.");
         }
     }
 
@@ -208,7 +312,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             (changingDuty, search, found) = (!changingDuty, "", []);
         ImGui.SameLine();
         ImGui.BeginDisabled(!ImGui.GetIO().KeyCtrl);
-        if (ImGui.SmallButton("Delete this timeline"))
+        if (ImGui.SmallButton("Delete this plan"))
         {
             session.DeleteCustom(plan.Id);
             opened = "";
@@ -221,6 +325,14 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             ImGui.SetTooltip("Hold Ctrl and click. This cannot be undone.");
         if (changingDuty)
             DrawDuty(plan);
+        if (ImGui.Button("Open timeline"))
+            timeline.Show(plan);
+        Widgets.Tip("Opens what the enemies did in a logged pull. Every line has a Sync button, to pick the part of this plan it belongs to.");
+        ImGui.SameLine();
+        if (ImGui.Button("Make a copy"))
+            copy.Ask(plan.Name, name => Add(session.CopyOf(plan.Id, name), $"Saved {name}. This is the copy."));
+        ImGui.SameLine();
+        DrawUpload(plan);
 
         if (!ImGui.BeginTabBar("##custom"))
             return;
@@ -230,7 +342,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             ImGui.EndTabItem();
         }
         openSheet = false;
-        grid ??= new SheetGrid(session, icons, Changed);
+        grid ??= new SheetGrid(session, icons, Changed, timeline);
         foreach (var personal in new[] { false, true })
             if (ImGui.BeginTabItem(personal ? MitSheet.PersonalTab : MitSheet.PartyTab))
             {
@@ -698,7 +810,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             {
                 Fill(plan, before);
                 (before, unread) = (null, []);
-                Say("The timeline is as it was before.");
+                Say("The plan is as it was before.");
                 return;
             }
             foreach (var x in unread.Take(30))
@@ -734,7 +846,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         {
             var added = SheetImport.Apply(ready, plan, session.Book);
             Changed(plan);
-            Say($"Added {added} mitigations. They are in the Plan tab." + (missing > 0 ? $" {missing} rows without a time were left out." : ""));
+            Say($"Added {added} mitigations. They are in the Current Plan tab." + (missing > 0 ? $" {missing} rows without a time were left out." : ""));
         }
         ImGui.EndDisabled();
         ImGui.SameLine();

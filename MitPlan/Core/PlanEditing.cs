@@ -69,6 +69,20 @@ public static class PlanEditing
             SetBoss(plan, plan.Phases.IndexOf(moved), boss.Ids);
     }
 
+    /// <summary>Moves everything from a time on to later. Phases have to be far enough apart that a slow kill does not run into the next one.</summary>
+    public static void MoveFrom(PlanData plan, double from, double by)
+    {
+        double Moved(double t) => t >= from ? Math.Round(t + by, 1) : t;
+        foreach (var x in plan.Phases)
+            (x.Start, x.AfterPrev, x.AfterKill) = (Moved(x.Start), x.AfterPrev is { } a ? Moved(a) : null, x.AfterKill is { } b ? Moved(b) : null);
+        foreach (var x in plan.Timeline)
+            (x.T, x.Jump) = (Moved(x.T), x.Jump is { } to ? Moved(to) : null);
+        foreach (var x in plan.Entries)
+            (x.T, x.End) = (Moved(x.T), Moved(x.End));
+        foreach (var x in plan.Branches)
+            (x.Start, x.End) = (Moved(x.Start), Moved(x.End));
+    }
+
     public static void RemovePhase(PlanData plan, int phase)
     {
         if (BossOf(plan, phase) is { } boss)

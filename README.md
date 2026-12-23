@@ -25,27 +25,47 @@ MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, T
   Where it picks a player, both get the callout with the condition in its name (Red Hot or Deep Blue in M10S).
 - **Popup.** Entering a supported fight asks for your job and role, and for tanks the co-tank's job. The answers are
   filled in from the party when possible.
-- **Editing.** Change, add or delete any mitigation in the main window. Changes are stored on top of the sheet's plan,
-  so one entry or the whole plan can be put back. Plans can be copied and pasted between players.
+- **Editing.** Official plans cannot be changed. Press "Make a copy" on any plan, give it a name, and change the copy as you like.
+  Plans can also be copied as text and pasted between players.
 - **Look.** Callouts can show the skill icon, the skill name, the description and the countdown in any combination.
 - **Test.** "Test this phase" plays the callouts outside of combat.
 
-## My fights
+## Plans
 
-The "My fights" tab adds a fight MitPlan does not have. Everything in it also works inside a duty and during a pull:
+"Current Plan" shows the plan that is playing. "Mit Plan List" has all of them:
+
+- **My Plans.** Your own, for any fight. See below.
+- **Official Mit Plan.** The ones that come with MitPlan. They cannot be changed, but "Make a copy" gives you your own version that can.
+- **Community Mit Plan.** The ones players shared. "Make a copy" saves one to My Plans, no account needed.
+
+MitPlan remembers the plan you last picked for each fight and brings it back when you enter it.
+
+To share a plan, press "Upload to community plans" in My Plans. No account is needed, and your name is optional. The plan is public and in the
+list about a minute later. You can upload one plan a day for each fight, and change an uploaded one at any time with "Update my uploaded plan".
+Vote for other plans with the arrows; the best liked are at the top. MitPlan makes a random key to know your uploads and votes by, so they are
+lost if you delete its settings. Plans are kept in [MitPlanCommunity](https://github.com/Shinoyami/MitPlanCommunity).
+
+### Your own plan
+
+My Plans adds a fight MitPlan does not have, or your own plan for one it has. Everything in it also works inside a duty and during a pull:
 
 1. Under "Mit sheet", open the [preset](https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/), make a copy and
    write in the mechanics, their times and the mits.
 2. Paste the link of your copy, shared with anyone who has the link, or choose the .xlsx file from your PC. MitPlan fills in the timeline and mits.
-   You can also press "New timeline" and write it in the plugin.
+   You can also press "New plan" and write it in the plugin.
 3. Press "Pick the fight" at any time: a saved one, the duty you are in, or by name or ID. "Start logging" saves the ID of the duties you enter.
-   From then on the timeline is chosen by itself whenever you enter that fight.
+   From then on the plan is chosen by itself whenever you enter that fight.
 
 What else there is:
 
 - **Sheet.** Every fight has its own sheet: "Party mits" and "Personal mits", with a column for every job and a row for every
   mechanic. Click a cell to pick skills, and say who they are for (MT, D1, only with a PLD co-tank...). It is saved right away.
 - **Timeline.** Use a logged pull, download or paste a cactbot timeline, paste lines such as `0:45 Raidwide`, or add rows by hand.
+- **Open timeline.** Turn on logging and pull the boss. This button then opens every cast, hit and enemy of that pull in a window. Press Sync on a
+  line and pick the part of your plan it belongs to, or the phase that starts with it. It needs nothing from cactbot or BossMod, so it works for
+  new fights. Only parts of the plan within 2 minutes are offered, and in the fight the same action only counts around that time.
+- **Separate phase.** Press it next to a mechanic in Party mits or Personal mits. That mechanic and everything below it become a new phase with a tab of
+  its own. First you have to pick what the phase begins with in a logged pull, so it always starts at the right moment.
 - **Phases.** Give each one its start and its boss. Without a boss or other syncs the clock only counts from the pull.
 - **Mit sheet.** The preset is read exactly, and any other planner can be read too. Write one skill per line, such as `Reprisal`, `Reprisal (WAR)` or `Feint: after the stack`.
   Its columns can be roles (MT, OT, Regen Healer, Shield Healer, M1, M2, Physical Ranged, Caster) or jobs.
@@ -61,7 +81,7 @@ by default. Players are not logged. The files are in `pluginConfigs/MitPlan/pull
 The game does not contain a fight's timeline, only the names of its duties and actions, so the first timeline of a new fight has to
 come from a pull.
 
-MitPlan only goes online for the cactbot timeline or sheet you ask for.
+MitPlan only goes online for the cactbot timeline or sheet you ask for, and for the community plans when you open that tab. It uploads a plan or a vote only when you press the button for it.
 
 A press that is still on cooldown from an earlier one in the same phase is marked in the list and not called out.
 

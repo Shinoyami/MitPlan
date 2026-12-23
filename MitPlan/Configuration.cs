@@ -10,6 +10,13 @@ namespace MitPlan;
 
 public enum AlertAudio { Off, Sound, SpeakSkill, SpeakCustom }
 
+/// <summary>An uploaded plan: the player's own copy of it, and what was written about it.</summary>
+public sealed class UploadedPlan
+{
+    public string Plan { get; set; } = "";
+    public string About { get; set; } = "";
+}
+
 public sealed class Configuration : IPluginConfiguration
 {
     public const int CurrentVersion = 20;
@@ -20,9 +27,20 @@ public sealed class Configuration : IPluginConfiguration
     public string CoTank { get; set; } = "DRK";
     public string PlanId { get; set; } = "dmu";
 
-    /// <summary>Changes to built-in plans, by plan id.</summary>
+    /// <summary>Changes to official plans from before 2.5, by plan id. They become plans of the player's own on the first start.</summary>
     public Dictionary<string, PlanEdits> Edits { get; set; } = [];
     public List<PlanData> CustomPlans { get; set; } = [];
+    /// <summary>The plan last picked for each duty, so that it comes back on the next visit.</summary>
+    public Dictionary<uint, string> Chosen { get; set; } = [];
+
+    /// <summary>The name shown with plans the player uploads. Empty to upload without one.</summary>
+    public string UploadName { get; set; } = "";
+    /// <summary>A random secret that stands for this player in the community list, so that nobody needs a login. Whoever has it can change the player's uploads.</summary>
+    public string CommunityKey { get; set; } = "";
+    /// <summary>What the player uploaded, by its number in the community list.</summary>
+    public Dictionary<int, UploadedPlan> Uploads { get; set; } = [];
+    /// <summary>The player's votes, 1 or -1, by the plan's number in the community list.</summary>
+    public Dictionary<int, int> Votes { get; set; } = [];
 
     /// <summary>Write down what the enemies do in every pull. Only while the player wants it.</summary>
     public bool Logging { get; set; }
@@ -73,6 +91,14 @@ public sealed class Configuration : IPluginConfiguration
     {
         Edits ??= [];
         CustomPlans ??= [];
+        Chosen ??= [];
+        UploadName ??= "";
+        Uploads ??= [];
+        Votes ??= [];
+        foreach (var x in Uploads.Where(x => x.Value is null).ToList())
+            Uploads.Remove(x.Key);
+        if (CommunityKey is not { Length: 64 } || !CommunityKey.All(char.IsAsciiHexDigitLower))
+            CommunityKey = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         SeenDuties ??= [];
         SeenDuties.RemoveAll(x => x is null || x.Cfc == 0);
         CustomPlans.RemoveAll(x => x is null || x.Phases is not { Count: > 0 });

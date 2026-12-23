@@ -15,7 +15,7 @@ namespace MitPlan.Game;
 /// <summary>A duty as the game lists it.</summary>
 public sealed record Duty(uint Cfc, uint Territory, string Name, int Level);
 
-/// <summary>Fetches Google Sheets and cactbot timelines, only when the player asks for one.</summary>
+/// <summary>Fetches Google Sheets, cactbot timelines and community plans, and sends plans and votes, only when the player asks for it.</summary>
 public sealed class Downloads : IDisposable
 {
     private const int MaxSize = 60_000_000;
@@ -23,8 +23,11 @@ public sealed class Downloads : IDisposable
     public const string Preset = "https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/";
     private const string Cactbot = "https://raw.githubusercontent.com/OverlayPlugin/cactbot/main/ui/raidboss/data/";
 
+    private const string SharedFiles = "https://raw.githubusercontent.com/Shinoyami/MitPlanCommunity/main/";
+
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = MaxSize };
     private readonly CancellationTokenSource stop = new();
+    private string? service;
 
     public Downloads() => http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Dalamud)");
 
@@ -33,6 +36,70 @@ public sealed class Downloads : IDisposable
         stop.Cancel();
         http.Dispose();
         stop.Dispose();
+    }
+
+    /// <summary>The list with its votes. If the service is down, the list as GitHub has it, without votes.</summary>
+    public Task<List<CommunityPlan>> Community() => Task.Run(async () => PlanShare.ReadList(await FromServiceOr("", "index.json")));
+
+    /// <returns>Null if it is not a plan this version can use.</returns>
+    public Task<PlanData?> CommunityPlan(int id, SkillBook book) => Task.Run(async () => PlanShare.Read(await FromServiceOr($"/{id}", $"plans/{id}.json"), book));
+
+    /// <summary>Puts a plan in the community list, or changes one there. The exception says in words for the player what went wrong.</summary>
+    /// <returns>Its number in the list.</returns>
+    public Task<int> Upload(string key, string plan, string by, string about, string fight, int? change) => Task.Run(async () =>
+        (await Send(change is { } id ? $"/{id}" : "", new { key, plan, by, about, fight })).GetProperty("id").GetInt32());
+
+    /// <summary>Votes 1 or -1 for a plan, or 0 to take the vote back.</summary>
+    /// <returns>All votes for it.</returns>
+    public Task<(int Up, int Down)> Vote(string key, int id, int vote) => Task.Run(async () =>
+    {
+        var now = await Send($"/{id}/vote", new { key, vote });
+        return (now.GetProperty("up").GetInt32(), now.GetProperty("down").GetInt32());
+    });
+
+    /// <summary>Where the community service is. It is looked up, so that it can move without a new version of the plugin.</summary>
+    private async Task<string> Service()
+    {
+        if (service != null)
+            return service;
+        using var where = JsonDocument.Parse(await http.GetStringAsync(SharedFiles + "service.json", stop.Token));
+        if (!Uri.TryCreate(where.RootElement.GetProperty("plans").GetString(), UriKind.Absolute, out var found) || found.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("The community service is closed at the moment.");
+        return service = found.AbsoluteUri;
+    }
+
+    private async Task<string> FromServiceOr(string path, string file)
+    {
+        try
+        {
+            using var quick = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+            quick.CancelAfter(TimeSpan.FromSeconds(15));
+            return await http.GetStringAsync(await Service() + path, quick.Token);
+        }
+        catch (Exception) when (!stop.IsCancellationRequested)
+        {
+            return await http.GetStringAsync(SharedFiles + file, stop.Token);
+        }
+    }
+
+    private async Task<JsonElement> Send(string path, object data)
+    {
+        using var body = new StringContent(JsonSerializer.Serialize(data), System.Text.Encoding.UTF8, "application/json");
+        using var answer = await http.PostAsync(await Service() + path, body, stop.Token);
+        JsonElement said = default;
+        try
+        {
+            using var read = JsonDocument.Parse(await answer.Content.ReadAsStringAsync(stop.Token));
+            said = read.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+        }
+        if (said.ValueKind != JsonValueKind.Object)
+            throw new HttpRequestException($"The community service answered {(int)answer.StatusCode}.", null, answer.StatusCode);
+        if (!answer.IsSuccessStatusCode)
+            throw new HttpRequestException(said.TryGetProperty("message", out var why) ? why.GetString() : $"The community service answered {(int)answer.StatusCode}.", null, answer.StatusCode);
+        return said;
     }
 
     /// <summary>The download address of a Google Sheet, or null if the link is not one.</summary>

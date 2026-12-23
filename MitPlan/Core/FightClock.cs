@@ -33,6 +33,7 @@ public sealed class FightClock(PlanData plan)
     private double? leftSince;
     private bool sawEnemy;
     private (TimelineRow Row, uint Id, double At)? predictedJump;
+    private (TimelineRow? Row, double At) lastHit;
     /// <summary>Where the old phase was, in case an estimated start of the next one turns out wrong.</summary>
     private (double Origin, int Phase)? resume;
     /// <summary>The current phase as it was entered. The plan may be edited since.</summary>
@@ -60,6 +61,7 @@ public sealed class FightClock(PlanData plan)
         goneSince = null;
         predictedJump = null;
         resume = null;
+        lastHit = default;
         sawEnemy = Estimated = false;
         LastSync = "";
         Log?.Invoke($"start at {at:0.0}");
@@ -133,7 +135,13 @@ public sealed class FightClock(PlanData plan)
             Sync(p.Row, p.Row.Jump!.Value, now, "ability");
             return;
         }
-        OnSignal(SyncType.Ability, id, now);
+        if (Best(SyncType.Ability, id, Time(now)) is not { } row)
+            return;
+        // The next hits of the same mechanic do not set the clock back to its first one.
+        var again = lastHit.Row == row && now - lastHit.At < 3.5;
+        lastHit = (row, now);
+        if (!again)
+            Sync(row, row.Jump ?? row.T, now, "ability");
     }
 
     public void OnSignal(SyncType type, uint id, double now)
@@ -245,7 +253,8 @@ public sealed class FightClock(PlanData plan)
     private TimelineRow? NextPhaseTargetable() => plan.Timeline.FirstOrDefault(x =>
         x.Targetable && x.T >= plan.Phases[Phase + 1].Start && x.T < plan.PhaseEnd(Phase + 1));
 
-    private TimelineRow? Best(SyncType type, uint id, double t) => plan.Timeline
+    /// <summary>The row that corrects the clock if this is seen when it shows <paramref name="t"/>.</summary>
+    public TimelineRow? Best(SyncType type, uint id, double t) => plan.Timeline
         .Where(x => x.Type == type && t >= x.T - x.Before && t <= x.T + Late(x) && x.Matches(id))
         .OrderBy(x => Math.Abs(x.T - t)).FirstOrDefault();
 

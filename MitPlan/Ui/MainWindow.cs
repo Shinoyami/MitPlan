@@ -20,18 +20,26 @@ public sealed class MainWindow : Window
     private readonly Action save;
     private readonly EntryEditor editor;
     private readonly CustomTab custom;
+    private readonly PlanList list;
+    private readonly CopyPopup copy;
+
+    /// <summary>The logged pull, in a window of its own so that the plan can stay open next to it.</summary>
+    public TimelineWindow Timeline { get; }
 
     private bool onlyMine = true;
     private int phase;
     private string message = "";
 
     public MainWindow(Session session, Configuration config, Overlay overlay, Icons icons, Action save, Downloads downloads,
-        PullRecorder recorder, Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties)
+        PullRecorder recorder, Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties, Func<uint, Duty?> duty)
         : base("MitPlan##MitPlanMain")
     {
         (this.session, this.config, this.overlay, this.icons, this.save) = (session, config, overlay, icons, save);
-        custom = new CustomTab(session, config, save, downloads, recorder, icons, currentDuty, findDuties);
+        Timeline = new TimelineWindow(session, config, recorder);
+        custom = new CustomTab(session, config, save, downloads, recorder, icons, currentDuty, findDuties, duty, Timeline);
+        list = new PlanList(session, config, save, custom, downloads, currentDuty, duty);
         editor = new EntryEditor(session);
+        copy = new CopyPopup(config);
         Size = new Vector2(900, 680);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -42,14 +50,14 @@ public sealed class MainWindow : Window
     {
         if (!ImGui.BeginTabBar("##tabs"))
             return;
-        if (ImGui.BeginTabItem("Plan"))
+        if (ImGui.BeginTabItem("Current Plan"))
         {
             DrawPlan();
             ImGui.EndTabItem();
         }
-        if (ImGui.BeginTabItem("My fights"))
+        if (ImGui.BeginTabItem("Mit Plan List"))
         {
-            custom.Draw();
+            list.Draw();
             ImGui.EndTabItem();
         }
         if (ImGui.BeginTabItem("Settings"))
@@ -91,7 +99,9 @@ public sealed class MainWindow : Window
         }
         ImGui.Checkbox("Only what I press", ref onlyMine);
         ImGui.SameLine();
-        if (ImGui.Button("Add mitigation"))
+        if (Locked)
+            Widgets.Text(Widgets.Soon, "Official plan, cannot be changed. Make a copy to change it.");
+        else if (ImGui.Button("Add mitigation"))
             editor.Open(new Entry
             {
                 Id = "u" + Guid.NewGuid().ToString("N"), Phase = phase, T = session.Plan.Phases[phase].Start, End = session.Plan.Phases[phase].Start,
@@ -144,61 +154,61 @@ public sealed class MainWindow : Window
         ImGui.TextUnformatted($"{session.Plan.Phases[session.Clock.Phase].Name}  {Relative(session.Time, session.Clock.Phase)}");
     }
 
+    /// <summary>Official plans stay as they are.</summary>
+    private bool Locked => session.IsBuiltIn(session.Plan.Id);
+
     private void DrawFiles()
     {
         ImGui.SameLine();
-        if (ImGui.Button("Copy plan"))
+        if (ImGui.Button("Make a copy"))
+        {
+            var id = session.Plan.Id;
+            copy.Ask(session.Plan.Name, name =>
+            {
+                var plan = session.CopyOf(id, name);
+                session.AddCustom(plan);
+                message = session.Plan.Id == plan.Id ? $"Saved {name}. This is the copy, so you can change it." : $"Saved {name} in My Plans.";
+            });
+        }
+        Widgets.Tip("Saves this plan under a new name in My Plans, where you can change it.");
+        ImGui.SameLine();
+        if (ImGui.Button("Copy as text"))
         {
             ImGui.SetClipboardText(JsonSerializer.Serialize(session.Plan, PlanData.Json));
             message = "Plan copied to the clipboard.";
         }
-        Widgets.Tip("Copies this plan, with your changes, so somebody else can paste it.");
+        Widgets.Tip("Puts this plan on the clipboard, so somebody else can paste it.");
         ImGui.SameLine();
         if (ImGui.Button("Paste plan"))
             message = Paste(ImGui.GetClipboardText());
         Widgets.Tip("Adds a plan somebody copied. It is kept as a separate custom plan.");
-        var hold = ImGui.GetIO().KeyCtrl;
-        ImGui.SameLine();
-        ImGui.BeginDisabled(!hold);
-        if (session.IsBuiltIn(session.Plan.Id))
+        if (!Locked)
         {
-            if (ImGui.Button("Undo all my changes"))
-                session.ResetPlan();
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!ImGui.GetIO().KeyCtrl);
+            if (ImGui.Button("Delete this plan"))
+            {
+                session.DeleteCustom(session.Plan.Id);
+                phase = 0;
+            }
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Hold Ctrl and click.");
         }
-        else if (ImGui.Button("Delete this plan"))
-        {
-            session.DeleteCustom(session.Plan.Id);
-            phase = 0;
-        }
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("Hold Ctrl and click.");
         if (message.Length > 0)
             Widgets.Text(Widgets.Soon, message);
+        copy.Draw();
     }
 
     private string Paste(string text)
     {
-        try
-        {
-            var plan = JsonSerializer.Deserialize<PlanData>(text, PlanData.Json);
-            if (plan is not { Phases.Count: > 0 } || plan.Name.Length == 0)
-                return "The clipboard does not hold a MitPlan plan.";
-            foreach (var row in plan.Timeline)
-                row.Matches(0); // throws on ids that are not hexadecimal
-            foreach (var e in plan.Entries)
-                e.Phase = plan.PhaseAt(e.T);
-            plan.Entries.RemoveAll(x => session.Book.Find(x.Skill) is null);
-            plan.Id = "custom-" + Guid.NewGuid().ToString("N");
-            plan.Name += " (pasted)";
-            session.AddCustom(plan);
-            phase = 0;
-            return $"Added {plan.Name} with {plan.Entries.Count} mitigations.";
-        }
-        catch (Exception e) when (e is JsonException or FormatException or ArgumentException or NullReferenceException or OverflowException)
-        {
+        if (PlanShare.Read(text, session.Book) is not { } plan)
             return "The clipboard does not hold a MitPlan plan.";
-        }
+        plan.Id = "custom-" + Guid.NewGuid().ToString("N");
+        plan.Name += " (pasted)";
+        session.AddCustom(plan);
+        phase = 0;
+        return $"Added {plan.Name} with {plan.Entries.Count} mitigations.";
     }
 
     private void DrawMine(bool? personal)
@@ -230,15 +240,19 @@ public sealed class MainWindow : Window
             foreach (var e in press.Covers)
             {
                 ImGui.PushID(e.Id);
-                if (ImGui.Selectable($"{Relative(e.T, phase)}  {e.Mech}{Order(e.T)}{(e.Carry ? "  (carried over)" : "")}"))
+                var hit = $"{Relative(e.T, phase)}  {e.Mech}{Order(e.T)}{(e.Carry ? "  (carried over)" : "")}";
+                if (Locked)
+                    ImGui.TextUnformatted(hit);
+                else if (ImGui.Selectable(hit))
                     editor.Open(e, false);
-                Widgets.Tip("Click to edit. " + e.Src);
+                if (!Locked || e.Src.Length > 0)
+                    Widgets.Tip((Locked ? "" : "Click to edit. ") + e.Src);
                 ImGui.PopID();
             }
             ImGui.TableNextColumn();
             Widgets.Wrapped(press.Skill.Key == "text" ? "" : press.Notes);
             ImGui.TableNextColumn();
-            if (ImGui.SmallButton("Edit"))
+            if (!Locked && ImGui.SmallButton("Edit"))
                 editor.Open(press.Covers[0], false);
             ImGui.PopID();
         }
@@ -249,7 +263,6 @@ public sealed class MainWindow : Window
     {
         if (!Table("##all", "Hit", "Mechanic", "Skill", "For", "Note", ""))
             return;
-        var edits = config.Edits.GetValueOrDefault(session.Plan.Id);
         foreach (var e in session.Plan.Entries.Where(x => x.Phase == phase).OrderBy(x => x.T - session.Plan.Origin(phase, x.T)))
         {
             ImGui.PushID(e.Id);
@@ -265,18 +278,8 @@ public sealed class MainWindow : Window
             ImGui.TableNextColumn();
             Widgets.Wrapped(e.Note);
             ImGui.TableNextColumn();
-            if (ImGui.SmallButton("Edit"))
+            if (!Locked && ImGui.SmallButton("Edit"))
                 editor.Open(e, false);
-            if (edits?.Changed.ContainsKey(e.Id) == true)
-            {
-                ImGui.SameLine();
-                if (ImGui.SmallButton("Undo"))
-                {
-                    session.RestoreEntry(e.Id);
-                    ImGui.PopID();
-                    break;
-                }
-            }
             ImGui.PopID();
         }
         ImGui.EndTable();

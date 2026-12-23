@@ -173,7 +173,7 @@ public sealed class Entry
     }
 }
 
-/// <summary>The player's changes to a built-in plan, kept apart so plan updates do not wipe them.</summary>
+/// <summary>Changes to an official plan, from when those could be edited.</summary>
 public sealed class PlanEdits
 {
     public Dictionary<string, Entry> Changed { get; set; } = [];
@@ -192,21 +192,4 @@ public sealed class PlanEdits
                 .Concat(Added).OrderBy(x => x.T).ThenBy(x => x.Skill, StringComparer.Ordinal),
         ],
     };
-
-    /// <summary>Stores an edited copy of an entry.</summary>
-    public void Set(Entry entry)
-    {
-        var i = Added.FindIndex(x => x.Id == entry.Id);
-        if (i >= 0)
-            Added[i] = entry;
-        else
-            Changed[entry.Id] = entry;
-    }
-
-    public void Remove(string id)
-    {
-        if (Added.RemoveAll(x => x.Id == id) == 0)
-            Removed.Add(id);
-        Changed.Remove(id);
-    }
 }
