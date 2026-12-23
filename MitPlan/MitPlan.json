@@ -1,7 +1,7 @@
 {
   "Author": "Shinoyami",
   "Name": "MitPlan",
-  "Punchline": "Tells you which mitigation to press, phase by phase, in every Ultimate and M9S to M12S.",
+  "Punchline": "A plugin to remind you which mitigation you should use. Official presets use NAUR sheets.",
   "Description": "A plugin to remind you which mitigation you should use. Official presets use NAUR sheets.",
   "InternalName": "MitPlan",
   "ApplicableVersion": "any",
