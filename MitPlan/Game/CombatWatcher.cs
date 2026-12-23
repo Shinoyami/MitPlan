@@ -72,6 +72,9 @@ public sealed unsafe class CombatWatcher : IDisposable
         hook.Dispose();
     }
 
+    /// <summary>An enemy ability resolved: action id, caster id. Also outside of fights that have a plan.</summary>
+    public event Action<uint, uint>? EnemyActed;
+
     private bool Live => session.Clock.State != ClockState.Stopped && !session.Testing;
 
     private void OnReset(IDutyStateEventArgs args)
@@ -177,6 +180,8 @@ public sealed unsafe class CombatWatcher : IDisposable
             any = true;
             if (!targetable.Add(npc.GameObjectId))
                 continue;
+            if (npc.Name.TextValue is { Length: > 0 } name && session.Bosses.Count < 60)
+                session.Bosses[npc.BaseId] = name;
             fresh |= npc.MaxHp >= bossHp / 2 && npc.CurrentHp >= npc.MaxHp * 0.99;
             bossHp = Math.Max(bossHp, npc.MaxHp);
         }
@@ -222,17 +227,22 @@ public sealed unsafe class CombatWatcher : IDisposable
         hook.Original(casterId, caster, position, header, effects, targets);
         try
         {
-            if (session.Clock.State == ClockState.Stopped || header->ActionType != (byte)ActionType.Action)
+            if (header->ActionType != (byte)ActionType.Action)
                 return;
             var id = header->ActionId;
+            // Player ids start with 1, NPC ids with 4.
+            var enemy = casterId >> 28 == 4;
+            if (enemy)
+                EnemyActed?.Invoke(id, casterId);
+            if (session.Clock.State == ClockState.Stopped)
+                return;
             var now = session.Now;
             if (objects.LocalPlayer is { } me && me.EntityId == casterId)
             {
                 if (config.HideWhenPressed)
                     session.Callouts.Used(id, session.Clock.Phase, session.Clock.Time(now));
             }
-            // Player ids start with 1, NPC ids with 4.
-            else if (Live && casterId >> 28 == 4)
+            else if (Live && enemy)
                 session.Clock.OnAbility(id, now);
         }
         catch (Exception e)

@@ -86,6 +86,35 @@ public sealed class SkillBook
             yield return new Skill(def, (uint)row[1], row[2]);
     }
 
+    /// <summary>What another job uses for the same thing: Divine Veil is Shake It Off for a warrior. Empty if there is nothing.</summary>
+    public string[] Equivalents(string key, string from, string to)
+    {
+        // Every tank's invulnerability and the like: groups that also have a name of their own.
+        if (All.FirstOrDefault(x => x.Key != "kitchensink" && x.Generic.GetValueOrDefault(from, []).Contains(key)) is { } group)
+            return [.. group.Generic.GetValueOrDefault(to, []).Take(1)];
+        return HealerSwaps.TryGetValue((from, to), out var swaps) ? swaps.GetValueOrDefault(key, []) : [];
+    }
+
+    public bool AreEquivalent(string a, string jobA, string b, string jobB) => Equivalents(a, jobA, jobB).Contains(b) || Equivalents(b, jobB, jobA).Contains(a);
+
+    /// <summary>
+    /// Healer skills, from what the sheets of the built-in plans have side by side at the same mechanic, and otherwise from what the skills do.
+    /// The kits differ, so two skills can share a counterpart: a sage has only Holos for both Expedient and Fey Illumination.
+    /// </summary>
+    private static readonly Dictionary<(string From, string To), Dictionary<string, string[]>> HealerSwaps = new()
+    {
+        [("WHM", "AST")] = Swaps("temperance=neutral caress=sunsign plenary=collective bell=macrocosmos aquaveil=exaltation benison=intersection asylum=earthlystar assize=opposition medica=helios " +
+                                 "tetra=dignity regen=aspbenefic benediction=synastry+dignity+benefic2 cure3=helios rapture=helios"),
+        [("AST", "WHM")] = Swaps("neutral=temperance sunsign=caress collective=plenary macrocosmos=bell exaltation=aquaveil intersection=benison earthlystar=asylum opposition=assize helios=medica " +
+                                 "dignity=tetra aspbenefic=regen synastry=benediction benefic2=benediction horoscope=plenary detonate=assize cards=aquaveil"),
+        [("SCH", "SGE")] = Swaps("soil=kerachole succor=eukprog spreadlo=zoeshield adlo=eukdiag expedient=holos seraph=panhaima seraphism=philosophia whisperingdawn=physis indom=ixochole excog=haima " +
+                                 "protraction=krasis lustrate=druochole feyillumination=holos feyblessing=physis consolation=ixochole aetherpact=soteria recitation=zoeshield dissipation=philosophia"),
+        [("SGE", "SCH")] = Swaps("kerachole=soil eukprog=succor zoeshield=spreadlo eukdiag=adlo holos=expedient panhaima=seraph philosophia=seraphism physis=whisperingdawn ixochole=indom haima=excog " +
+                                 "krasis=protraction druochole=lustrate taurochole=excog soteria=aetherpact kardia=aetherpact pneuma=expedient"),
+    };
+
+    private static Dictionary<string, string[]> Swaps(string text) => text.Split(' ').Select(x => x.Split('=')).ToDictionary(x => x[0], x => x[1].Split('+'));
+
     /// <summary>Finds the skill a free text such as "Party Mit" or "Shake It Off" names.</summary>
     public SkillDef? Match(string text)
     {

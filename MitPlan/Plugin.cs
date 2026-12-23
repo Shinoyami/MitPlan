@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -35,47 +36,57 @@ public sealed class Plugin : IDalamudPlugin
     private readonly SetupWindow setup;
     private readonly Overlay overlay;
     private readonly ICallGateProvider<string, bool> import;
-    private uint duty, job;
+    private readonly Downloads downloads = new();
+    private readonly PullRecorder recorder;
+    private readonly IClientState clientState;
+    private readonly IChatGui chat;
+    private uint duty, job, remembered;
 
-    public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework, ICondition condition, IObjectTable objects,
+    public Plugin(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework, ICondition condition, IClientState clientState, IObjectTable objects,
         IDutyState dutyState, IChatGui chat, IDataManager data, ITextureProvider textures, IGameInteropProvider interop, IPluginLog log)
     {
         (this.pluginInterface, this.commands, this.framework, this.data, this.log, this.objects) = (pluginInterface, commands, framework, data, log, objects);
+        (this.clientState, this.chat) = (clientState, chat);
         config = LoadConfig();
         session = new Session(config, Save, log);
         speaker = new Speaker(log);
         var icons = new Icons(textures, data);
         overlay = new Overlay(session, config, icons, speaker, Cooldown.Of, Save);
-        main = new MainWindow(session, config, overlay, icons, Save, () => CurrentDuty(CurrentCfc));
+        watcher = new CombatWatcher(session, config, framework, condition, objects, dutyState, chat, data, interop, log);
+        recorder = new PullRecorder(config, session, watcher, framework, condition, objects, dutyState, data, log, Path.Combine(pluginInterface.ConfigDirectory.FullName, "pulls"), () => Duty(CurrentCfc));
+        main = new MainWindow(session, config, overlay, icons, Save, downloads, recorder, () => Duty(CurrentCfc), FindDuties);
         setup = new SetupWindow(session, objects);
         windows.AddWindow(main);
         windows.AddWindow(setup);
-        watcher = new CombatWatcher(session, config, framework, condition, objects, dutyState, chat, data, interop, log);
 
         import = pluginInterface.GetIpcProvider<string, bool>("MitPlan.ImportFightJson");
         import.RegisterFunc(ImportRecording);
         commands.AddHandler(Command, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open MitPlan. \"/mitplan p\" chooses job and role, \"/mitplan tl\" shows or hides the mechanic timeline.",
+            HelpMessage = "Open MitPlan. \"/mitplan p\" chooses job and role, \"/mitplan tl\" shows or hides the mechanic timeline, \"/mitplan log\" starts or stops logging.",
         });
         pluginInterface.UiBuilder.Draw += Draw;
         pluginInterface.UiBuilder.OpenMainUi += OpenMain;
         pluginInterface.UiBuilder.OpenConfigUi += OpenMain;
         framework.Update += WatchDuty;
+        clientState.CfPop += OnDutyPop;
     }
 
     private static unsafe uint CurrentCfc => GameMain.Instance()->CurrentContentFinderConditionId;
 
     public void Dispose()
     {
+        clientState.CfPop -= OnDutyPop;
         framework.Update -= WatchDuty;
         pluginInterface.UiBuilder.OpenConfigUi -= OpenMain;
         pluginInterface.UiBuilder.OpenMainUi -= OpenMain;
         pluginInterface.UiBuilder.Draw -= Draw;
         commands.RemoveHandler(Command);
         import.UnregisterFunc();
+        recorder.Dispose();
         watcher.Dispose();
         windows.RemoveAllWindows();
+        downloads.Dispose();
         speaker.Dispose();
     }
 
@@ -87,6 +98,28 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OpenMain() => main.IsOpen = true;
 
+    /// <summary>The queue popped: the duty is known before anybody is inside.</summary>
+    private void OnDutyPop(ContentFinderCondition row)
+    {
+        if (config.Logging && row.RowId != 0 && row.TerritoryType.RowId != 0)
+            Remember(row);
+    }
+
+    /// <summary>Saves the duty for the list in "My fights".</summary>
+    private void Remember(ContentFinderCondition row)
+    {
+        var here = Describe(row);
+        if (here.Name.Length == 0 || config.SeenDuties.FirstOrDefault() == here)
+            return;
+        var first = config.SeenDuties.RemoveAll(x => x.Cfc == here.Cfc) == 0;
+        config.SeenDuties.Insert(0, here);
+        if (config.SeenDuties.Count > 100)
+            config.SeenDuties.RemoveRange(100, config.SeenDuties.Count - 100);
+        Save();
+        if (first && session.ForDuty(here.Cfc) is null)
+            chat.Print($"Saved {here.Name} (ID {here.Cfc}). Pick it under /mitplan, My fights, to add your mit sheet.", "MitPlan");
+    }
+
     private void Save() => pluginInterface.SavePluginConfig(config);
 
     /// <summary>Entering a fight that has a plan selects it and asks for job and role.</summary>
@@ -97,6 +130,10 @@ public sealed class Plugin : IDalamudPlugin
         var me = objects.LocalPlayer;
         if (now != 0 && me is null)
             return;
+        // Also when logging is started inside.
+        if (now != 0 && now != remembered && config.Logging && data.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(now) is { } row)
+            Remember(row);
+        remembered = config.Logging ? now : 0;
         // Changing job inside the fight asks again.
         var myJob = now == 0 ? 0 : me!.ClassJob.RowId;
         if (now == duty && myJob == job)
@@ -122,6 +159,11 @@ public sealed class Plugin : IDalamudPlugin
                     session.Select(plan.Id);
                 setup.IsOpen = true;
                 break;
+            case "log":
+                config.Logging = !config.Logging;
+                Save();
+                chat.Print(config.Logging ? "Logging started." : "Logging stopped.", "MitPlan");
+                break;
             case "tl":
                 overlay.ToggleTimeline();
                 break;
@@ -131,10 +173,24 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
-    private (uint Cfc, string Name, int Level) CurrentDuty(uint cfc) =>
-        cfc != 0 && data.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(cfc) is { } row
-            ? (cfc, row.Name.ExtractText(), row.ClassJobLevelSync > 0 ? row.ClassJobLevelSync : 100)
-            : (0, "", 100);
+    private Duty? Duty(uint cfc) => cfc != 0 && data.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(cfc) is { } row ? Describe(row) : null;
+
+    private static Duty Describe(ContentFinderCondition row)
+    {
+        var name = row.Name.ExtractText();
+        // The game's own list has "the Unending Coil of Bahamut" in lower case.
+        return new Duty(row.RowId, row.TerritoryType.RowId, name.Length > 0 ? char.ToUpperInvariant(name[0]) + name[1..] : "", row.ClassJobLevelSync > 0 ? row.ClassJobLevelSync : 100);
+    }
+
+    /// <summary>Duties by name or id, newest first.</summary>
+    private List<Duty> FindDuties(string text)
+    {
+        text = text.Trim();
+        var id = uint.TryParse(text, out var n) ? n : 0;
+        return text.Length < 2 && id == 0 ? []
+            : [.. data.GetExcelSheet<ContentFinderCondition>().Where(x => x.TerritoryType.RowId != 0 && (id != 0 ? x.RowId == id || x.TerritoryType.RowId == id : x.Name.ExtractText().Contains(text, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(x => x.RowId).Take(30).Select(Describe)];
+    }
 
     private bool ImportRecording(string json)
     {
@@ -143,7 +199,7 @@ public sealed class Plugin : IDalamudPlugin
             var plan = RecorderImport.Read(json, session.Book, 100);
             if (plan is null)
                 return false;
-            plan.Level = CurrentDuty(plan.Cfc).Level;
+            plan.Level = Duty(plan.Cfc)?.Level ?? 100;
             session.AddCustom(plan);
             main.IsOpen = true;
             return true;

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Dalamud.Configuration;
 using MitPlan.Core;
+using MitPlan.Game;
 
 namespace MitPlan;
 
@@ -22,6 +23,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Changes to built-in plans, by plan id.</summary>
     public Dictionary<string, PlanEdits> Edits { get; set; } = [];
     public List<PlanData> CustomPlans { get; set; } = [];
+
+    /// <summary>Write down what the enemies do in every pull. Only while the player wants it.</summary>
+    public bool Logging { get; set; }
+    /// <summary>Duties the player was in or queued for, newest first.</summary>
+    public List<Duty> SeenDuties { get; set; } = [];
 
     public bool PopupOnEnter { get; set; } = true;
     public bool ShowOverlay { get; set; } = true;
@@ -67,6 +73,8 @@ public sealed class Configuration : IPluginConfiguration
     {
         Edits ??= [];
         CustomPlans ??= [];
+        SeenDuties ??= [];
+        SeenDuties.RemoveAll(x => x is null || x.Cfc == 0);
         CustomPlans.RemoveAll(x => x is null || x.Phases is not { Count: > 0 });
         SetPlayer(new Player(Job ?? "", Slot ?? "", CoTank ?? ""));
         UpcomingCount = Math.Clamp(UpcomingCount, 0, 10);

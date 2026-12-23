@@ -21,6 +21,38 @@ MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, T
 - **Look.** Callouts can show the skill icon, the skill name, the description and the countdown in any combination.
 - **Test.** "Test this phase" plays the callouts outside of combat.
 
+## My fights
+
+The "My fights" tab adds a fight MitPlan does not have:
+
+1. Press "Start logging" and enter the fight. MitPlan saves its ID. You can also press "New fight" and search by name or ID.
+2. Pick the fight in the list. From then on it is chosen by itself whenever you enter it.
+3. Under "Mit sheet", open the [preset](https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/), make a copy and
+   write in the mechanics, their times and the mits.
+4. Paste the link of your copy, shared with anyone who has the link, or choose the .xlsx file from your PC. MitPlan fills in the timeline and mits.
+
+What else there is:
+
+- **Sheet.** Every fight has its own sheet: "Party mits" and "Personal mits", with a column for every job and a row for every
+  mechanic. Click a cell to pick skills, and say who they are for (MT, D1, only with a PLD co-tank...). It is saved right away.
+- **Timeline.** Use a logged pull, download or paste a cactbot timeline, paste lines such as `0:45 Raidwide`, or add rows by hand.
+- **Phases.** Give each one its start and its boss. Without a boss or other syncs the clock only counts from the pull.
+- **Mit sheet.** The preset is read exactly, and any other planner can be read too. Write one skill per line, such as `Reprisal`, `Reprisal (WAR)` or `Feint: after the stack`.
+  Its columns can be roles (MT, OT, Regen Healer, Shield Healer, M1, M2, Physical Ranged, Caster) or jobs.
+  Nicknames such as "Invul", "Big CD", "Spreadlo" or "Adlo + Deploy" work too. Under a role, every job gets its own skill of the same
+  group: "Divine Veil" is Shake It Off for a warrior and "Sacred Soil" is Kerachole for a sage, unless it says `Divine Veil (PLD)`. In other
+  layouts each row is matched to the timeline by name. Yellow rows are guesses and red ones have no time yet.
+
+### Logging
+
+"Start logging" (or `/mitplan log`) saves the ID of every duty you enter and writes down what the enemies do in every pull, until you stop it. It is off
+by default. Players are not logged. The files are in `pluginConfigs/MitPlan/pulls`, at most 60 for each duty.
+
+The game does not contain a fight's timeline, only the names of its duties and actions, so the first timeline of a new fight has to
+come from a pull.
+
+MitPlan only goes online for the cactbot timeline or sheet you ask for.
+
 A press that is still on cooldown from an earlier one in the same phase is marked in the list and not called out.
 
 ## Commands
@@ -28,6 +60,7 @@ A press that is still on cooldown from an earlier one in the same phase is marke
 - `/mitplan` opens the main window
 - `/mitplan p` opens the job and role popup
 - `/mitplan tl` shows or hides the mechanic timeline
+- `/mitplan log` starts or stops logging
 
 MitPlan Recorder can send its recordings here; they arrive as custom plans.
 

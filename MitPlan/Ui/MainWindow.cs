@@ -18,17 +18,19 @@ public sealed class MainWindow : Window
     private readonly Overlay overlay;
     private readonly Icons icons;
     private readonly Action save;
-    private readonly Func<(uint Cfc, string Name, int Level)> currentDuty;
     private readonly EntryEditor editor;
+    private readonly CustomTab custom;
 
     private bool onlyMine = true;
     private int phase;
     private string message = "";
 
-    public MainWindow(Session session, Configuration config, Overlay overlay, Icons icons, Action save, Func<(uint, string, int)> currentDuty)
+    public MainWindow(Session session, Configuration config, Overlay overlay, Icons icons, Action save, Downloads downloads,
+        PullRecorder recorder, Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties)
         : base("MitPlan##MitPlanMain")
     {
-        (this.session, this.config, this.overlay, this.icons, this.save, this.currentDuty) = (session, config, overlay, icons, save, currentDuty);
+        (this.session, this.config, this.overlay, this.icons, this.save) = (session, config, overlay, icons, save);
+        custom = new CustomTab(session, config, save, downloads, recorder, icons, currentDuty, findDuties);
         editor = new EntryEditor(session);
         Size = new Vector2(900, 680);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -43,6 +45,11 @@ public sealed class MainWindow : Window
         if (ImGui.BeginTabItem("Plan"))
         {
             DrawPlan();
+            ImGui.EndTabItem();
+        }
+        if (ImGui.BeginTabItem("My fights"))
+        {
+            custom.Draw();
             ImGui.EndTabItem();
         }
         if (ImGui.BeginTabItem("Settings"))
@@ -150,15 +157,6 @@ public sealed class MainWindow : Window
         if (ImGui.Button("Paste plan"))
             message = Paste(ImGui.GetClipboardText());
         Widgets.Tip("Adds a plan somebody copied. It is kept as a separate custom plan.");
-        ImGui.SameLine();
-        if (ImGui.Button("New plan for this duty"))
-        {
-            var (cfc, name, level) = currentDuty();
-            if (cfc == 0)
-                message = "Enter the duty first.";
-            else
-                session.AddCustom(new PlanData { Id = "custom-" + Guid.NewGuid().ToString("N"), Name = name, Cfc = cfc, Level = level, Phases = [new Phase { Name = "P1" }] });
-        }
         var hold = ImGui.GetIO().KeyCtrl;
         ImGui.SameLine();
         ImGui.BeginDisabled(!hold);

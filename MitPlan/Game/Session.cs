@@ -96,6 +96,7 @@ public sealed class Session
         {
             custom.Entries.RemoveAll(x => x.Id == entry.Id);
             custom.Entries.Add(entry);
+            Replace(custom);
         }
         else if (original[Plan.Id].Entries.Any(x => x.Id == entry.Id))
             EditsFor(Plan.Id).Set(entry);
@@ -112,7 +113,10 @@ public sealed class Session
     public void DeleteEntry(string id)
     {
         if (config.CustomPlans.FirstOrDefault(x => x.Id == Plan.Id) is { } custom)
+        {
             custom.Entries.RemoveAll(x => x.Id == id);
+            Replace(custom);
+        }
         else
             EditsFor(Plan.Id).Remove(id);
         save();
@@ -133,6 +137,33 @@ public sealed class Session
         config.Edits.Remove(Plan.Id);
         save();
         Rebuild();
+    }
+
+    /// <summary>Enemies that could be targeted in the last pulls, to pick the boss of a phase from.</summary>
+    public Dictionary<uint, string> Bosses { get; } = [];
+
+    /// <summary>Call after changing a custom plan's phases, timeline or entries.</summary>
+    public void CustomChanged(PlanData plan)
+    {
+        PlanEditing.Tidy(plan);
+        if (!Replace(plan))
+            return;
+        save();
+        Select(plan.Id);
+    }
+
+    /// <summary>A new object, so that everything reading the old plan starts over.</summary>
+    private bool Replace(PlanData plan)
+    {
+        var at = config.CustomPlans.FindIndex(x => x.Id == plan.Id);
+        if (at < 0)
+            return false;
+        config.CustomPlans[at] = new PlanData
+        {
+            Id = plan.Id, Name = plan.Name, Cfc = plan.Cfc, Territory = plan.Territory, Level = plan.Level,
+            Phases = plan.Phases, Timeline = plan.Timeline, Branches = plan.Branches, Entries = plan.Entries,
+        };
+        return true;
     }
 
     public void AddCustom(PlanData plan)
