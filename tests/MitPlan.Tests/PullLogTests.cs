@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using MitPlan.Core;
@@ -62,6 +64,49 @@ public class PullLogTests
         clock.Tick(19);
         clock.OnAbility(0xA1, 19);
         Assert.Equal(16, clock.Time(20), 1);
+    }
+
+    [Fact]
+    public void CopiesIntoThePreset()
+    {
+        var pull = Pull();
+        pull.Events.Add(new LogEvent(130.5, LogKind.Ability, 0xD2, "A \"quoted\"\tname", 3));
+        var (text, mechanics) = pull.ForPreset();
+        Assert.Equal(6, mechanics);
+        Assert.Equal(
+        [
+            "P1\t0:00\t\tstart of the phase, from the pull", "\t0:15\t0:15.1\tRaidwide", "\t0:40\t0:44\tBuster", "\t1:00\t\tRaidwide", "\t1:45\t\tTransition",
+            "P2: Second Boss\t1:50\t\tstart of the phase, from the pull", "\t0:10\t\tBig Raidwide", "\t0:20.5\t\tA quoted name",
+        ], text.Split("\r\n"));
+
+        // Pasted below the header of the preset, with one mit added, and read back.
+        var tab = new WriteTab(MitSheet.PartyTab);
+        string[] header = ["Phase", "Time", "Last hit", "Mechanic", "MT"];
+        for (var i = 0; i < header.Length; i++)
+            tab.Add(3, i + 1, header[i], CellLook.Header);
+        var row = 4;
+        foreach (var line in text.Split("\r\n"))
+        {
+            var cells = line.Split('\t');
+            Assert.Equal(4, cells.Length);
+            for (var i = 0; i < 4; i++)
+                tab.Add(row, i + 1, cells[i], CellLook.Text);
+            row++;
+        }
+        tab.Add(10, 5, "Reprisal", CellLook.Text);
+        var problems = new List<string>();
+        using var file = new MemoryStream(WorkbookWriter.Write([tab]));
+        var plan = MitSheet.Read(Workbook.Read(file), Files.Book, problems);
+        Assert.Empty(problems);
+        Assert.Equal([("P1", 0.0), ("P2: Second Boss", 110)], plan.Phases.Select(x => (x.Name, x.Start)));
+        Assert.Equal([15.0, 40, 60, 105, 120, 130.5], plan.Timeline.Select(x => x.T));
+        Assert.Equal(120, plan.Entries.Select(x => x.T).Distinct().Single());
+
+        // Once a pull keeps the clock right, the second phase moves to where that has it.
+        var (phases, rows) = pull.Timeline();
+        PlanEditing.KeepSyncs(plan, new PlanData { Phases = phases, Timeline = rows }, problems);
+        Assert.Empty(problems);
+        Assert.Equal(310, plan.Entries.Select(x => x.T).Distinct().Single());
     }
 
     [Fact]

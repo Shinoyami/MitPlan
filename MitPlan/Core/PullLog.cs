@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 
 namespace MitPlan.Core;
@@ -41,6 +42,37 @@ public sealed class PullLog
     /// was left to hit and then a big enemy appears that was not there before.
     /// </summary>
     public (List<Phase> Phases, List<TimelineRow> Rows) Timeline()
+    {
+        var (phases, rows, _) = Build();
+        return (phases, rows);
+    }
+
+    /// <summary>
+    /// The pull as rows for the preset sheet: Phase, Time, Last hit and Mechanic. The first row is the one of P1, which the preset has right below its header.
+    /// </summary>
+    public (string Text, int Mechanics) ForPreset()
+    {
+        var (phases, rows, starts) = Build();
+        var plan = new PlanData { Phases = phases };
+        var lines = new List<string>();
+        var count = 0;
+        for (var i = 0; i < phases.Count; i++)
+        {
+            // In the sheet a phase starts when it did in the pull, without the space Timeline leaves for slow kills.
+            Add(phases[i].Name, MitSheet.Clock(starts[i]), "", "start of the phase, from the pull");
+            foreach (var x in rows.Where(x => !x.Hidden && !x.Targetable && !x.Untargetable && plan.PhaseAt(x.T) == i))
+            {
+                Add("", MitSheet.Clock(x.T - phases[i].Start), x.Dur > 0 ? MitSheet.Clock(x.T + x.Dur - phases[i].Start) : "", x.Name);
+                count++;
+            }
+        }
+        return (string.Join("\r\n", lines), count);
+
+        // A quote or a tab in a name would end up in another cell.
+        void Add(params string[] cells) => lines.Add(string.Join('\t', cells.Select(x => Regex.Replace(x, "[\\s\"]+", " ").Trim())));
+    }
+
+    private (List<Phase> Phases, List<TimelineRow> Rows, List<double> Starts) Build()
     {
         var events = Events.OrderBy(x => x.T).ToList();
         var phases = new List<Phase> { new() { Name = "P1" } };
@@ -103,6 +135,6 @@ public sealed class PullLog
         var plan = new PlanData { Phases = phases, Timeline = [.. rows.OrderBy(x => x.T)] };
         for (var i = 1; i < starts.Count; i++)
             PlanEditing.SetBoss(plan, i, [starts[i].Boss.ToString("X")]);
-        return (phases, [.. plan.Timeline.OrderBy(x => x.T)]);
+        return (phases, [.. plan.Timeline.OrderBy(x => x.T)], [.. starts.Select(x => x.Real)]);
     }
 }

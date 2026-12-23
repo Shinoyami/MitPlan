@@ -76,8 +76,11 @@ What else there is:
 
 ### Logging
 
-"Start logging" (or `/mitplan log`) saves the ID of every duty you enter and writes down what the enemies do in every pull, until you stop it. It is off
+"Start logging" (or `/mitplan log`) writes down what the enemies do in every pull, until you stop it. It is off
 by default. Players are not logged. The files are in `pluginConfigs/MitPlan/pulls`, at most 60 for each duty.
+
+The **Timelines** tab lists every recorded pull. Press Copy, click the first cell below "Phase" in your copy of the preset (A4) and paste.
+That fills in Phase, Time, Last hit and Mechanic, so only the mits are left to add. It works in both the Party mits and the Personal mits tab.
 
 The game does not contain a fight's timeline, only the names of its duties and actions, so the first timeline of a new fight has to
 come from a pull.

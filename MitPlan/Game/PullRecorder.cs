@@ -15,7 +15,7 @@ using BattleNpcSubKind = Dalamud.Game.ClientState.Objects.Enums.BattleNpcSubKind
 namespace MitPlan.Game;
 
 /// <summary>A saved pull. The file name tells what the list has to show.</summary>
-public sealed record SavedPull(string Path, DateTime Started, double Length);
+public sealed record SavedPull(string Path, uint Cfc, DateTime Started, double Length);
 
 /// <summary>While logging is on, writes down what the enemies do in every pull inside a duty. Off unless the player starts it.</summary>
 public sealed class PullRecorder : IDisposable
@@ -185,17 +185,17 @@ public sealed class PullRecorder : IDisposable
         }
     }
 
-    /// <summary>The saved pulls of a duty, newest first.</summary>
-    public List<SavedPull> List(uint cfc)
+    /// <summary>The saved pulls of a duty, or of all of them, newest first.</summary>
+    public List<SavedPull> List(uint? cfc = null)
     {
         if (!Directory.Exists(folder))
             return [];
         var found = new List<SavedPull>();
-        foreach (var path in Directory.EnumerateFiles(folder, $"{cfc}_*.json"))
+        foreach (var path in Directory.EnumerateFiles(folder, $"{(cfc is { } only ? only.ToString(CultureInfo.InvariantCulture) : "*")}_*.json"))
         {
             var parts = Path.GetFileNameWithoutExtension(path).Split('_');
-            if (parts.Length == 3 && DateTime.TryParseExact(parts[1], "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) && int.TryParse(parts[2], out var length))
-                found.Add(new SavedPull(path, at, length));
+            if (parts.Length == 3 && uint.TryParse(parts[0], out var id) && DateTime.TryParseExact(parts[1], "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) && int.TryParse(parts[2], out var length))
+                found.Add(new SavedPull(path, id, at, length));
         }
         return [.. found.OrderByDescending(x => x.Started)];
     }

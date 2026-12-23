@@ -199,7 +199,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         editing = null;
     }
 
-    private void DrawLogging()
+    public void DrawLogging()
     {
         if (ImGui.Button(config.Logging ? "Stop logging" : "Start logging"))
         {

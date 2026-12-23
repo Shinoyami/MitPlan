@@ -580,7 +580,7 @@ public sealed class MitSheet
         return m.Success ? Math.Round(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * 60 + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), 1) : null;
     }
 
-    private static string Clock(double seconds)
+    internal static string Clock(double seconds)
     {
         var tenths = (long)Math.Round(Math.Max(0, seconds) * 10);
         return string.Create(CultureInfo.InvariantCulture, $"{tenths / 600}:{tenths / 10 % 60:00}{(tenths % 10 == 0 ? "" : "." + tenths % 10)}");

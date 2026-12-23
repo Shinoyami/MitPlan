@@ -21,6 +21,7 @@ public sealed class MainWindow : Window
     private readonly EntryEditor editor;
     private readonly CustomTab custom;
     private readonly PlanList list;
+    private readonly TimelinesTab timelines;
     private readonly NamePopup naming;
     private readonly DeletePopup deleting = new();
 
@@ -39,6 +40,7 @@ public sealed class MainWindow : Window
         Timeline = new TimelineWindow(session, config, recorder);
         custom = new CustomTab(session, config, save, downloads, recorder, icons, currentDuty, findDuties, duty, Timeline);
         list = new PlanList(session, config, save, custom, downloads, currentDuty, duty);
+        timelines = new TimelinesTab(recorder, duty, custom.DrawLogging);
         editor = new EntryEditor(session);
         naming = new NamePopup(config);
         Size = new Vector2(900, 680);
@@ -59,6 +61,11 @@ public sealed class MainWindow : Window
         if (ImGui.BeginTabItem("Mit Plan List"))
         {
             list.Draw();
+            ImGui.EndTabItem();
+        }
+        if (ImGui.BeginTabItem("Timelines"))
+        {
+            timelines.Draw();
             ImGui.EndTabItem();
         }
         if (ImGui.BeginTabItem("Settings"))
