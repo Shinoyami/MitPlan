@@ -97,37 +97,60 @@ public sealed class Overlay(Session session, Configuration config, Icons icons, 
 
     private void DrawPress(Press press, double t)
     {
-        var size = new Vector2(config.IconSize, config.IconSize) * config.TextScale;
-        if (config.Style != AlertStyle.NameOnly)
+        var left = press.Hit - t;
+        var name = Name(press);
+        var notes = config.ShowDescription && config.ShowNotes && press.Skill.Key != "text" ? press.Notes : "";
+        var words = name.Length > 0 || config.ShowCountdown || config.ShowDescription;
+        if (config.ShowIcon)
         {
-            ImGui.Image(icons.Of(press.Skill), size);
+            ImGui.Image(icons.Of(press.Skill), new Vector2(config.IconSize, config.IconSize) * config.TextScale);
             Highlight(ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
             if (cooldown(press.Skill) is > 0.5f and var wait)
                 CooldownText(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), wait);
+            if (!words)
+                return;
             ImGui.SameLine();
         }
         ImGui.BeginGroup();
-        var left = press.Hit - t;
-        if (config.Style != AlertStyle.IconOnly)
+        if (name.Length > 0)
+            Widgets.Text(config.TextColor, name);
+        if (config.ShowCountdown)
         {
-            Widgets.Text(config.TextColor, press.Name + (press.Skill.Def.Buddy ? $" > {session.Player.CoTank}" : ""));
-            ImGui.SameLine();
+            if (name.Length > 0)
+                ImGui.SameLine();
+            Widgets.Text(left <= 0 ? Widgets.Now : left <= 5 ? Widgets.Soon : config.TextColor, left <= 0 ? "NOW" : $"{left:0.0}");
         }
-        Widgets.Text(left <= 0 ? Widgets.Now : left <= 5 ? Widgets.Soon : config.TextColor, left <= 0 ? "NOW" : $"{left:0.0}");
-        if (config.ShowMechanic)
-            Widgets.Text(Widgets.Dim, Short(press.Mechanics, 60));
-        if (config.ShowNotes && press.Skill.Key != "text" && press.Notes.Length > 0)
-            Widgets.Text(Widgets.Dim, Short(press.Notes, 80));
+        if (config.ShowDescription)
+            Widgets.Text(name.Length > 0 ? Widgets.Dim : config.TextColor, Short(press.Mechanics, 60));
+        if (notes.Length > 0)
+            Widgets.Text(Widgets.Dim, Short(notes, 80));
         ImGui.EndGroup();
     }
 
     private void DrawUpcoming(Press press, double? wait)
     {
-        var size = new Vector2(20, 20) * config.TextScale;
-        ImGui.Image(icons.Of(press.Skill), size);
-        ImGui.SameLine();
-        Widgets.Text(Widgets.Dim, press.Name + (press.Skill.Def.Buddy ? $" > {session.Player.CoTank}" : "") +
-                                       (wait is { } s ? $"  in {s:0}" : $"  for {Short(press.Mechanics, 40)}"));
+        var name = Name(press);
+        // With neither icon nor name, the mechanic is all there is to tell presses apart.
+        var mechanic = config.ShowDescription && (wait is null || (!config.ShowIcon && name.Length == 0)) ? Short(press.Mechanics, 40) : "";
+        var text = string.Join("  ", new[]
+        {
+            name, mechanic.Length > 0 && name.Length > 0 ? "for " + mechanic : mechanic, config.ShowCountdown && wait is { } s ? $"in {s:0}" : "",
+        }.Where(x => x.Length > 0));
+        if (config.ShowIcon)
+        {
+            ImGui.Image(icons.Of(press.Skill), new Vector2(20, 20) * config.TextScale);
+            if (text.Length > 0)
+                ImGui.SameLine();
+        }
+        if (text.Length > 0)
+            Widgets.Text(Widgets.Dim, text);
+    }
+
+    /// <summary>With names off, only what the icon cannot tell: custom text, and that it goes on the co-tank.</summary>
+    private string Name(Press press)
+    {
+        var target = press.Skill.Def.Buddy ? $"> {session.Player.CoTank}" : "";
+        return config.ShowName || press.Skill.Def.Text ? $"{press.Name} {target}".TrimEnd() : config.ShowIcon ? target : "";
     }
 
     private void DrawTimeline(double now)

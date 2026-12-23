@@ -317,8 +317,6 @@ public sealed class MainWindow : Window
         rebuild |= Check("Personal mits", config.ShowPersonal, x => config.ShowPersonal = x);
         rebuild |= Check("Healing reminders (Assize, Earthly Star, Indomitability...)", config.ShowHealing, x => config.ShowHealing = x);
         changed |= Check("Hide a callout once I press it", config.HideWhenPressed, x => config.HideWhenPressed = x);
-        changed |= Check("Show the mechanic", config.ShowMechanic, x => config.ShowMechanic = x);
-        changed |= Check("Show notes from the sheet", config.ShowNotes, x => config.ShowNotes = x);
         rebuild |= Slider("Earliest callout before a single hit (s)", config.MaxLead, 3, 20, x => config.MaxLead = x);
         Widgets.Tip("When one press covers several hits, the callout waits until it lasts to the last one, whatever is set here.");
         changed |= Slider("Keep on screen after the hit (s)", config.Linger, 0, 10, x => config.Linger = x);
@@ -326,12 +324,19 @@ public sealed class MainWindow : Window
         changed |= Slider("Upcoming looks ahead (s)", config.UpcomingSeconds, 5, 60, x => config.UpcomingSeconds = x);
 
         Widgets.Header("Look");
-        var style = config.Style.ToString();
-        if (Widgets.Pick("Style", Enum.GetNames<AlertStyle>(), ref style, x => x switch { "IconOnly" => "Icon only", "NameOnly" => "Name only", _ => "Icon and name" }))
-        {
-            config.Style = Enum.Parse<AlertStyle>(style);
-            changed = true;
-        }
+        ImGui.TextUnformatted("Show in a callout");
+        // One of the three has to stay, or there would be nothing to see.
+        var parts = (config.ShowIcon ? 1 : 0) + (config.ShowName ? 1 : 0) + (config.ShowDescription ? 1 : 0);
+        changed |= Part("Skill icon", config.ShowIcon, parts, x => config.ShowIcon = x);
+        ImGui.SameLine();
+        changed |= Part("Skill name", config.ShowName, parts, x => config.ShowName = x);
+        ImGui.SameLine();
+        changed |= Part("Description", config.ShowDescription, parts, x => config.ShowDescription = x);
+        Widgets.Tip("The mechanic the press is for.");
+        ImGui.SameLine();
+        changed |= Check("Countdown", config.ShowCountdown, x => config.ShowCountdown = x);
+        if (config.ShowDescription)
+            changed |= Check("Add the sheet's notes to the description", config.ShowNotes, x => config.ShowNotes = x);
         changed |= Slider("Icon size", config.IconSize, 16, 96, x => config.IconSize = x);
         changed |= Slider("Text size", config.TextScale, 0.5f, 3, x => config.TextScale = x);
         changed |= Slider("Background", config.Background, 0, 1, x => config.Background = x);
@@ -370,6 +375,14 @@ public sealed class MainWindow : Window
             session.Rebuild();
         if (changed || rebuild)
             save();
+    }
+
+    private static bool Part(string label, bool value, int shown, Action<bool> set)
+    {
+        ImGui.BeginDisabled(value && shown == 1);
+        var changed = Check(label, value, set);
+        ImGui.EndDisabled();
+        return changed;
     }
 
     private static bool Check(string label, bool value, Action<bool> set)

@@ -16,6 +16,7 @@ MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, T
   filled in from the party when possible.
 - **Editing.** Change, add or delete any mitigation in the main window. Changes are stored on top of the sheet's plan,
   so one entry or the whole plan can be put back. Plans can be copied and pasted between players.
+- **Look.** Callouts can show the skill icon, the skill name, the description and the countdown in any combination.
 - **Test.** "Test this phase" plays the callouts outside of combat.
 
 A press that is still on cooldown from an earlier one in the same phase is marked in the list and not called out.

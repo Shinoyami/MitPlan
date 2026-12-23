@@ -7,7 +7,6 @@ using MitPlan.Core;
 
 namespace MitPlan;
 
-public enum AlertStyle { IconAndName, IconOnly, NameOnly }
 public enum AlertAudio { Off, Sound, SpeakSkill, SpeakCustom }
 
 public sealed class Configuration : IPluginConfiguration
@@ -30,13 +29,15 @@ public sealed class Configuration : IPluginConfiguration
     public bool ShowPersonal { get; set; } = true;
     public bool ShowHealing { get; set; } = true;
     public bool HideWhenPressed { get; set; } = true;
-    public bool ShowMechanic { get; set; } = true;
+    public bool ShowIcon { get; set; } = true;
+    public bool ShowName { get; set; } = true;
+    public bool ShowDescription { get; set; } = true;
+    public bool ShowCountdown { get; set; } = true;
     public bool ShowNotes { get; set; } = true;
     public int UpcomingCount { get; set; } = 3;
     public float UpcomingSeconds { get; set; } = 20;
     public float MaxLead { get; set; } = 10;
     public float Linger { get; set; } = 2;
-    public AlertStyle Style { get; set; }
     public float IconSize { get; set; } = 36;
     public float TextScale { get; set; } = 1;
     public float Background { get; set; } = 0.7f;
@@ -47,6 +48,12 @@ public sealed class Configuration : IPluginConfiguration
     public bool ShowTimeline { get; set; }
     public float TimelineBackground { get; set; } = 0.7f;
     public int TimelineRows { get; set; } = 8;
+
+    /// <summary>2.0.0.0 had one style instead of separate parts: 0 icon and name, 1 icon only, 2 name only. Read, never written.</summary>
+    public int Style { set => (ShowIcon, ShowName) = (value != 2, value != 1); }
+
+    /// <summary>2.0.0.0's name for <see cref="ShowDescription"/>. Read, never written.</summary>
+    public bool ShowMechanic { set => ShowDescription = value; }
 
     public Player Player => new Player(Job, Slot, CoTank).Normalised();
 
@@ -72,6 +79,8 @@ public sealed class Configuration : IPluginConfiguration
         TimelineBackground = Math.Clamp(TimelineBackground, 0, 1);
         TimelineRows = Math.Clamp(TimelineRows, 3, 20);
         SpeakText ??= "Use {skill}";
+        if (!ShowIcon && !ShowName && !ShowDescription)
+            ShowIcon = ShowName = true;
         Version = CurrentVersion;
     }
 }
