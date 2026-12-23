@@ -9,17 +9,17 @@ using MitPlan.Game;
 
 namespace MitPlan.Ui;
 
-/// <summary>Every logged pull of every fight, and the timelines cactbot and BossMod Reborn have, to copy into the preset sheet.</summary>
+/// <summary>Every logged pull of every fight, and the timelines cactbot has, to copy into the preset sheet.</summary>
 public sealed class TimelinesTab(PullRecorder recorder, Downloads downloads, Func<uint, Duty?> duty, Action drawLogging)
 {
     private List<(SavedPull Pull, string Fight)> pulls = [];
     private int? listed;
     private string search = "", message = "";
     private bool bad;
-    private readonly GitHubPicker cactbot = GitHubPicker.Cactbot(downloads), bossMod = GitHubPicker.BossMod(downloads);
+    private readonly GitHubPicker cactbot = GitHubPicker.Cactbot(downloads);
     private (string Fight, Task<Copied> Work)? copying;
 
-    /// <summary>What goes into the clipboard, and what there is to know about it.</summary>
+    /// <summary>What goes into the clipboard, and what to say if it is empty.</summary>
     private sealed record Copied(string Text, int Mechanics, string Note);
 
     public void Draw()
@@ -51,9 +51,6 @@ public sealed class TimelinesTab(PullRecorder recorder, Downloads downloads, Fun
         Widgets.Header("Timelines from GitHub");
         if (cactbot.Draw(300, copying != null ? "Copying..." : null) is { } file)
             copying = (file.Name, Cactbot(file.Path));
-        ImGui.SameLine();
-        if (bossMod.Draw(300, copying != null ? "Copying..." : null) is { } module)
-            copying = (module.Name[(module.Name.LastIndexOf('/') + 1)..].Trim(), BossMod(module.Path));
         Widgets.Header("Recorded timelines");
         if (pulls.Count == 0)
         {
@@ -102,14 +99,6 @@ public sealed class TimelinesTab(PullRecorder recorder, Downloads downloads, Fun
         return new Copied(PresetText.Write(phases), phases.Sum(x => x.Rows.Count), "Cactbot has no mechanics in this timeline.");
     }
 
-    private async Task<Copied> BossMod(string path)
-    {
-        var (phases, forked) = await downloads.BossModFight(path);
-        var count = phases.Sum(x => x.Rows.Count);
-        var note = count == 0 ? "BMR has no timings for this fight yet." : "\n" + GitHubPicker.BossModNote(phases.Count, forked);
-        return new Copied(PresetText.Write(phases), count, note);
-    }
-
     private void TakeCopy()
     {
         if (copying is not { Work.IsCompleted: true } done)
@@ -128,7 +117,5 @@ public sealed class TimelinesTab(PullRecorder recorder, Downloads downloads, Fun
         }
         ImGui.SetClipboardText(text);
         (message, bad) = ($"Copied {mechanics} mechanic{(mechanics == 1 ? "" : "s")} of {done.Fight}. Now click the first cell below \"Phase\" in the preset and paste.", false);
-        if (note.StartsWith('\n'))
-            message += note;
     }
 }

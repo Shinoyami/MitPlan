@@ -29,9 +29,8 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     private bool bad, changingDuty, openSheet;
     private List<Duty> found = [];
     private Task<(List<SheetTable> Tables, PlanData? Own, List<string> Problems)>? sheet;
-    private readonly GitHubPicker cactbot = GitHubPicker.Cactbot(downloads), bossMod = GitHubPicker.BossMod(downloads);
+    private readonly GitHubPicker cactbot = GitHubPicker.Cactbot(downloads);
     private Task<List<TimelineRow>>? download;
-    private Task<(List<PresetPhase> Phases, bool Forked)>? module;
     private Task<PullLog>? loading;
     private List<SavedPull>? pulls;
     private (uint Cfc, int Saved) pullsOf;
@@ -468,14 +467,9 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Widgets.Tip("Lines such as 0:45 Raidwide, or a cactbot timeline. It takes the place of the timeline below.");
         if (DrawPulls(plan))
             return;
-        var busy = download != null || module != null ? "Downloading..." : null;
-        if (cactbot.Draw(230, busy) is { } file)
+        if (cactbot.Draw(230, download != null ? "Downloading..." : null) is { } file)
             download = downloads.CactbotTimeline(file.Path);
         Widgets.Tip("The timelines cactbot has on GitHub. They also keep the clock right during the fight.");
-        ImGui.SameLine();
-        if (bossMod.Draw(230, busy) is { } fight)
-            module = downloads.BossModFight(fight.Path);
-        Widgets.Tip("The timings BossMod Reborn has on GitHub. They have the mechanics, but nothing that keeps the clock right, so what your plan has for that stays.");
         if (download is { IsCompleted: true } done)
         {
             download = null;
@@ -483,16 +477,6 @@ public sealed class CustomTab(Session session, Configuration config, Action save
                 Replace(plan, done.Result, "That timeline");
             else
                 Say("Could not get the timeline: " + Problem(done), true);
-            return;
-        }
-
-        if (module is { IsCompleted: true } read)
-        {
-            module = null;
-            if (read.IsCompletedSuccessfully)
-                TakeModule(plan, read.Result.Phases, read.Result.Forked);
-            else
-                Say("Could not get the timeline: " + Problem(read), true);
             return;
         }
 
@@ -598,22 +582,6 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Changed(plan);
         Say($"Made {rows.Count(x => !x.Hidden)} mechanics and {phases.Count} phase{(phases.Count == 1 ? "" : "s")} from the log. Delete the rows that need no mitigation.");
         return true;
-    }
-
-    private void TakeModule(PlanData plan, List<PresetPhase> phases, bool forked)
-    {
-        if (phases.Count == 0)
-        {
-            Say("BMR has no timings for this fight yet, so nothing was changed.", true);
-            return;
-        }
-        var problems = new List<string>();
-        PlanEditing.UseMechanics(plan, phases, problems);
-        Changed(plan);
-        problems.Insert(0, $"Took {plan.Timeline.Count(x => !x.Hidden && !x.Targetable && !x.Untargetable)} mechanics from BMR. " + (PlanEditing.HasClock(plan)
-            ? "What corrects the clock in your plan stays."
-            : "They do not correct the clock, so it only counts from the pull and from each phase's boss."));
-        Say(string.Join("\n", problems.Append(GitHubPicker.BossModNote(phases.Count, forked))), problems.Count > 1);
     }
 
     private void Replace(PlanData plan, List<TimelineRow> rows, string what)

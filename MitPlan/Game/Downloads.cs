@@ -15,14 +15,13 @@ namespace MitPlan.Game;
 /// <summary>A duty as the game lists it.</summary>
 public sealed record Duty(uint Cfc, uint Territory, string Name, int Level);
 
-/// <summary>Fetches Google Sheets, timelines of cactbot and BossMod Reborn and community plans, and sends plans and votes, only when the player asks for it.</summary>
+/// <summary>Fetches Google Sheets, cactbot timelines and community plans, and sends plans and votes, only when the player asks for it.</summary>
 public sealed class Downloads : IDisposable
 {
     private const int MaxSize = 60_000_000;
     /// <summary>The empty sheet players copy and fill in.</summary>
     public const string Preset = "https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/";
     private const string Cactbot = "https://raw.githubusercontent.com/OverlayPlugin/cactbot/main/ui/raidboss/data/";
-    private const string BossMod = "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/main/";
     private const string SharedFiles = "https://raw.githubusercontent.com/Shinoyami/MitPlanCommunity/main/";
 
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = MaxSize };
@@ -168,12 +167,6 @@ public sealed class Downloads : IDisposable
     public Task<string> CactbotText(string file) => Task.Run(() => http.GetStringAsync(Cactbot + Escape(file) + ".txt", stop.Token));
 
     public Task<List<TimelineRow>> CactbotTimeline(string file) => Task.Run(async () => Core.CactbotTimeline.Read(await CactbotText(file)));
-
-    /// <summary>The fights BossMod Reborn has timings for.</summary>
-    public Task<List<(string Name, string Path)>> BossModFiles() => Task.Run(async () => BossModTimeline.Files(await Tree("FFXIV-CombatReborn/BossmodReborn")));
-
-    public Task<(List<PresetPhase> Phases, bool Forked)> BossModFight(string path) => Task.Run(async () =>
-        BossModTimeline.Read(await http.GetStringAsync(BossMod + Escape(path), stop.Token)));
 
     /// <summary>Every file of a repository on GitHub.</summary>
     private async Task<List<(string Path, long Size)>> Tree(string repository)

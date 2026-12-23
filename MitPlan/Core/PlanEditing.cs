@@ -90,40 +90,6 @@ public static class PlanEditing
         plan.Phases.RemoveAt(phase);
     }
 
-    /// <summary>
-    /// Shows the mechanics of a timeline that does not know what corrects the clock. A plan without mits and syncs gets its phases too. In any other one the
-    /// phases and what corrects the clock stay, and the mechanics move to where the plan has their phase.
-    /// </summary>
-    public static void UseMechanics(PlanData plan, IReadOnlyList<PresetPhase> from, List<string> problems)
-    {
-        if (plan.Entries.Count == 0 && !HasClock(plan))
-        {
-            plan.Phases = [.. from.Select(x => new Phase { Name = x.Name, Start = x.Start })];
-            plan.Timeline = [.. from.SelectMany(x => x.Rows).Select(x => Row(x.T, x.End, x.Mech))];
-            return;
-        }
-        var rows = plan.Timeline.Where(Clock).Select(Quiet).ToList();
-        var (late, move) = (0, 0d);
-        for (var i = 0; i < from.Count; i++)
-        {
-            var known = i < plan.Phases.Count;
-            // Without a phase to go by they follow the last one that is known.
-            move = known ? plan.Phases[i].Start - from[i].Start : move;
-            foreach (var x in from[i].Rows)
-                if (known && x.T + move >= plan.PhaseEnd(i))
-                    late++;
-                else
-                    rows.Add(Row(x.T + move, x.End + move, x.Mech));
-        }
-        plan.Timeline = [.. rows.OrderBy(x => x.T)];
-        if (from.Count > plan.Phases.Count)
-            problems.Add($"Your plan has {plan.Phases.Count} phase{(plan.Phases.Count == 1 ? "" : "s")} and this timeline has {from.Count}, so the times from {from[plan.Phases.Count].Name} on may be off. Add the phases in the Phases tab and pick it again.");
-        if (late > 0)
-            problems.Add($"{late} mechanic{(late == 1 ? " was" : "s were")} left out, because the next phase of your plan begins before {(late == 1 ? "it" : "them")}.");
-
-        static TimelineRow Row(double t, double end, string name) => new() { T = Math.Round(t, 1), Dur = Math.Round(Math.Max(0, end - t), 1), Name = name };
-    }
-
     /// <summary>The same row, but it is only there for the clock.</summary>
     private static TimelineRow Quiet(TimelineRow x) => x.Hidden || x.Targetable || x.Untargetable ? x
         : new TimelineRow { T = x.T, Name = "--" + x.Name, Dur = x.Dur, Type = x.Type, Ids = x.Ids, Before = x.Before, After = x.After, Jump = x.Jump, Force = x.Force };

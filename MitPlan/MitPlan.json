@@ -4,6 +4,7 @@
   "Punchline": "A plugin to remind you which mitigation you should use. Official presets use NAUR sheets.",
   "Description": "A plugin to remind you which mitigation you should use. Official presets use NAUR sheets.",
   "InternalName": "MitPlan",
+  "IconUrl": "https://raw.githubusercontent.com/Shinoyami/MitPlan/main/images/icon.png",
   "ApplicableVersion": "any",
   "Tags": ["combat", "mitigation", "timeline", "utility"]
 }

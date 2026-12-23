@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
-using MitPlan.Core;
 using MitPlan.Game;
 
 namespace MitPlan.Ui;
@@ -15,12 +14,6 @@ public sealed class GitHubPicker(string source, string hint, Func<Task<List<(str
     private string search = "";
 
     public static GitHubPicker Cactbot(Downloads downloads) => new("cactbot", "Search, such as r9s", async () => [.. (await downloads.CactbotFiles()).Select(x => (x, x))]);
-
-    public static GitHubPicker BossMod(Downloads downloads) => new("BMR", "Search, such as m9s or fru", downloads.BossModFiles);
-
-    /// <summary>What to know about a timeline of BMR.</summary>
-    public static string BossModNote(int phases, bool forked) => (forked ? "This fight can go in more than one order. This is the first one BMR has.\n" : "") +
-        "BMR's times can be some seconds off late in a phase, so check them in a pull." + (phases > 1 ? " It does not know when a phase begins, so the start of each phase is a guess." : "");
 
     /// <summary>Gives the timeline that was clicked.</summary>
     public (string Name, string Path)? Draw(float width, string? busy)
@@ -41,7 +34,7 @@ public sealed class GitHubPicker(string source, string hint, Func<Task<List<(str
             ImGui.InputTextWithHint("##filter", hint, ref search, 60);
             if (files is { IsCompletedSuccessfully: true })
             {
-                foreach (var file in files.Result.Where(x => BossModTimeline.Finds(x.Name, search)))
+                foreach (var file in files.Result.Where(x => x.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)))
                     if (ImGui.Selectable(file.Name))
                         picked = file;
             }

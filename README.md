@@ -61,7 +61,7 @@ What else there is:
 
 - **Sheet.** Every fight has its own sheet: "Party mits" and "Personal mits", with a column for every job and a row for every
   mechanic. Click a cell to pick skills, and say who they are for (MT, D1, only with a PLD co-tank...). It is saved right away.
-- **Timeline.** Use a logged pull, pick a timeline from cactbot's or BMR's GitHub, paste a cactbot timeline or lines such as `0:45 Raidwide`, or add rows by hand.
+- **Timeline.** Use a logged pull, pick a timeline from cactbot's GitHub, paste a cactbot timeline or lines such as `0:45 Raidwide`, or add rows by hand.
 - **Open timeline.** Turn on logging and pull the boss. This button then opens every cast, hit and enemy of that pull in a window. Press Sync on a
   line and pick the part of your plan it belongs to, or the phase that starts with it. It needs nothing from cactbot or BossMod, so it works for
   new fights. Only parts of the plan within 2 minutes are offered, and in the fight the same action only counts around that time.
@@ -82,14 +82,12 @@ by default. Players are not logged. The files are in `pluginConfigs/MitPlan/pull
 The **Timelines** tab lists every recorded pull. Press Copy, click the first cell below "Phase" in your copy of the preset (A4) and paste.
 That fills in Phase, Time, Last hit and Mechanic, so only the mits are left to add. It works in both the Party mits and the Personal mits tab.
 
-No pull yet? The same tab can pick a timeline from cactbot's GitHub or from BossMod Reborn's (BMR) and copies it in the same format.
-BMR has no timeline files, so MitPlan adds up the seconds between the steps of its encounter modules. Those can be
-some seconds off late in a phase, and BMR does not know when a phase begins, so the start of each phase is a guess. If a fight can go in more than one order, you get the first one.
+No pull yet? The same tab can pick a timeline from cactbot's GitHub and copies it in the same format.
 
 The game does not contain a fight's timeline, only the names of its duties and actions, so the first timeline of a new fight has to
 come from a pull.
 
-MitPlan only goes online for the cactbot timeline, BMR timeline or sheet you ask for, and for the community plans when you open that tab. It uploads a plan or a vote only when you press the button for it.
+MitPlan only goes online for the cactbot timeline or sheet you ask for, and for the community plans when you open that tab. It uploads a plan or a vote only when you press the button for it.
 
 A press that is still on cooldown from an earlier one in the same phase is marked in the list and not called out.
 
@@ -118,5 +116,3 @@ Silacy Alaseia's, with Sage skills matched to its Scholar column and tank mits a
 Boss ids and the gaps between phases were checked against [BossMod](https://github.com/awgil/ffxiv_bossmod)'s encounter
 modules (BSD 3-Clause, Copyright Andrew Gilewsky).
 
-Timelines picked from BMR are read from [BossMod Reborn](https://github.com/FFXIV-CombatReborn/BossmodReborn) (BSD 3-Clause, Copyright
-Andrew Gilewsky) when you ask for them. None of its code is in MitPlan.
