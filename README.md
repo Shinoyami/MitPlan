@@ -61,7 +61,7 @@ What else there is:
 
 - **Sheet.** Every fight has its own sheet: "Party mits" and "Personal mits", with a column for every job and a row for every
   mechanic. Click a cell to pick skills, and say who they are for (MT, D1, only with a PLD co-tank...). It is saved right away.
-- **Timeline.** Use a logged pull, download or paste a cactbot timeline, paste lines such as `0:45 Raidwide`, or add rows by hand.
+- **Timeline.** Use a logged pull, pick a timeline from cactbot's or BMR's GitHub, paste a cactbot timeline or lines such as `0:45 Raidwide`, or add rows by hand.
 - **Open timeline.** Turn on logging and pull the boss. This button then opens every cast, hit and enemy of that pull in a window. Press Sync on a
   line and pick the part of your plan it belongs to, or the phase that starts with it. It needs nothing from cactbot or BossMod, so it works for
   new fights. Only parts of the plan within 2 minutes are offered, and in the fight the same action only counts around that time.

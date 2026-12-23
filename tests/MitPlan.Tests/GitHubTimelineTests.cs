@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using MitPlan.Core;
 using Xunit;
@@ -133,4 +134,54 @@ public class GitHubTimelineTests
         Assert.Equal(2, phases.Count);
         Assert.Equal("Second", Assert.Single(phases[1].Rows).Mech);
     }
+
+    [Fact]
+    public void AnEmptyPlanTakesThePhasesToo()
+    {
+        var plan = new PlanData { Phases = [new() { Name = "P1" }] };
+        PlanEditing.UseMechanics(plan, Two, []);
+        Assert.Equal([("P1", 0), ("P2: Dog", 200)], plan.Phases.Select(x => (x.Name, x.Start)));
+        Assert.Equal([(10, "Aoe"), (150, "Enrage"), (210, "Bite")], plan.Timeline.Select(x => (x.T, x.Name)));
+    }
+
+    [Fact]
+    public void APlanKeepsItsPhasesMitsAndClock()
+    {
+        var plan = new PlanData
+        {
+            Phases = [new() { Name = "P1" }, new() { Name = "P2", Start = 140 }],
+            Timeline = [new() { T = 10.2, Name = "Killer Voice", Type = SyncType.Ability, Ids = ["B384"], Before = 5, After = 5 }, new() { T = 30, Name = "Old one" },
+                new() { T = 140, Name = "--targetable--", Type = SyncType.Target, Ids = ["1"] }],
+            Entries = [new Entry { Id = "e", T = 150, End = 150, Mech = "Bite", Skill = "reprisal", Who = new() }],
+        };
+        var problems = new List<string>();
+        PlanEditing.UseMechanics(plan, Two, problems);
+        Assert.Equal([("P1", 0), ("P2", 140)], plan.Phases.Select(x => (x.Name, x.Start)));
+        Assert.Equal([(10, "Aoe"), (10.2, "--Killer Voice"), (140, "--targetable--"), (150, "Bite")], plan.Timeline.Select(x => (x.T, x.Name)));
+        Assert.Equal(150, Assert.Single(plan.Entries).T);
+        Assert.StartsWith("1 mechanic was left out", Assert.Single(problems));
+
+        // Doing it again changes nothing.
+        PlanEditing.UseMechanics(plan, Two, []);
+        Assert.Equal(4, plan.Timeline.Count);
+    }
+
+    [Fact]
+    public void WarnsWhenThePlanHasFewerPhases()
+    {
+        var plan = new PlanData { Phases = [new() { Name = "P1" }], Entries = [new Entry { Id = "e", T = 10, End = 10, Mech = "Aoe", Skill = "reprisal", Who = new() }] };
+        var problems = new List<string>();
+        PlanEditing.UseMechanics(plan, Two, problems);
+        Assert.Equal(3, plan.Timeline.Count);
+        Assert.Contains("from P2: Dog on may be off", Assert.Single(problems));
+
+        // Without mits, but with something that corrects the clock, that stays as well.
+        plan.Entries.Clear();
+        plan.Timeline = [new TimelineRow { T = 10, Name = "Aoe", Type = SyncType.Ability, Ids = ["1"] }];
+        PlanEditing.UseMechanics(plan, Two, []);
+        Assert.Equal("P1", Assert.Single(plan.Phases).Name);
+        Assert.True(PlanEditing.HasClock(plan));
+    }
+
+    private static List<PresetPhase> Two => [new("P1", 0, [(10, 10, "Aoe"), (150, 150, "Enrage")]), new("P2: Dog", 200, [(210, 212, "Bite")])];
 }
