@@ -45,9 +45,27 @@ public sealed class Session
 
     public IEnumerable<PlanData> Plans => BuiltIn.Select(x => original[x]).Concat(config.CustomPlans);
     public bool IsBuiltIn(string id) => original.ContainsKey(id);
-    public PlanData? ForDuty(uint cfc) => cfc == 0 ? null
-        : Plans.FirstOrDefault(x => x.Cfc == cfc && x.Id == config.PlanId)
-          ?? Plans.FirstOrDefault(x => x.Cfc == cfc && x.Id == config.Chosen.GetValueOrDefault(cfc)) ?? Plans.FirstOrDefault(x => x.Cfc == cfc);
+    /// <summary>The plan to use on entering a duty: the player's own if it has priority, or else the official one. Without either, the one used last.</summary>
+    public PlanData? ForDuty(uint cfc)
+    {
+        if (cfc == 0)
+            return null;
+        var plans = Plans.Where(x => x.Cfc == cfc).ToList();
+        return plans.Find(x => x.Id == config.Priority.GetValueOrDefault(cfc)) ?? plans.Find(x => IsBuiltIn(x.Id))
+            ?? plans.Find(x => x.Id == config.Chosen.GetValueOrDefault(cfc)) ?? plans.FirstOrDefault();
+    }
+
+    public bool HasPriority(PlanData plan) => plan.Cfc != 0 && config.Priority.GetValueOrDefault(plan.Cfc) == plan.Id;
+
+    /// <summary>One plan for each duty can have priority, so this takes it from any other.</summary>
+    public void SetPriority(PlanData plan, bool on)
+    {
+        if (on && plan.Cfc != 0)
+            config.Priority[plan.Cfc] = plan.Id;
+        else if (HasPriority(plan))
+            config.Priority.Remove(plan.Cfc);
+        save();
+    }
 
     public double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency + skipped;
     public double Time => Clock.Time(Now);
@@ -99,7 +117,7 @@ public sealed class Session
             if (config.PlanId == id)
                 config.PlanId = copy.Id;
             if (config.Chosen.GetValueOrDefault(copy.Cfc, id) == id)
-                config.Chosen[copy.Cfc] = copy.Id;
+                config.Priority.TryAdd(copy.Cfc, copy.Id);
         }
         config.Edits.Clear();
         save();
@@ -180,6 +198,8 @@ public sealed class Session
 
     public void DeleteCustom(string id)
     {
+        foreach (var x in config.Priority.Where(x => x.Value == id).ToList())
+            config.Priority.Remove(x.Key);
         config.CustomPlans.RemoveAll(x => x.Id == id);
         save();
         if (config.PlanId == id)

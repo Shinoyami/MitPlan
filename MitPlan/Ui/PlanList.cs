@@ -75,7 +75,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
 
     private void DrawOfficial()
     {
-        Widgets.Wrapped("The plans that come with MitPlan. The right one is also chosen by itself when you enter its fight. They cannot be changed. Make a copy to have your own version, which can.");
+        Widgets.Wrapped("The plans that come with MitPlan. The right one is chosen by itself when you enter its fight, unless one of My Plans has priority there. They cannot be changed. Make a copy to have your own version, which can.");
         DrawMessage();
         // Official plans added since this version came out. Without a connection the built-in ones are still there.
         list ??= Get();

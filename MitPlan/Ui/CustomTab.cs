@@ -21,7 +21,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     /// <summary>The timeline shown here. It may be another one than the plan that is playing.</summary>
     private string opened = "", selected = "";
     private string message = "", search = "", link = "", fileSearch = "", rowTime = "", rowName = "", typed = "";
-    private string about = "";
+    private string about = "", newName = "";
     private Task<int>? upload;
     private UploadedPlan uploading = new();
     private int? changing;
@@ -59,14 +59,21 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         }
         DrawLogging();
         ImGui.Separator();
-        DrawPick(Opened);
+        if (Opened is null)
+            DrawNew();
+        else if (ImGui.Button("Back to my plans"))
+        {
+            opened = "";
+            Say("");
+        }
         if (message.Length > 0)
             Widgets.Text(bad ? Widgets.Now : Widgets.Good, message);
         if (Opened is { } plan)
             DrawFight(plan);
         else
         {
-            Widgets.Wrapped("Add your sheet below, or press \"New plan\" to write one here.");
+            DrawMine();
+            Widgets.Header("Or start from a sheet");
             DrawSheet(null);
         }
         dialog?.Draw();
@@ -224,26 +231,36 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             Widgets.Text(config.Logging ? Widgets.Good : Widgets.Dim, config.Logging ? "Logging is on. Your pulls are saved." : "Logging is off. Pulls are not saved, only the IDs of the fights you enter.");
     }
 
-    private void DrawPick(PlanData? plan)
+    private void DrawNew()
     {
         ImGui.SetNextItemWidth(Widgets.Px(420));
-        if (ImGui.BeginCombo("##plan", plan?.Name ?? (config.CustomPlans.Count == 0 ? "No plans yet" : "Pick one of your plans...")))
-        {
-            foreach (var x in config.CustomPlans.ToList())
-                if (ImGui.Selectable($"{x.Name}##{x.Id}", x.Id == plan?.Id) && x.Id != plan?.Id)
-                {
-                    Open(x);
-                    Say("");
-                }
-            ImGui.EndCombo();
-        }
+        var enter = ImGui.InputTextWithHint("##new", "Write the name of your new plan", ref newName, 80, ImGuiInputTextFlags.EnterReturnsTrue);
+        var name = newName.Trim();
         ImGui.SameLine();
-        if (ImGui.Button("New plan"))
-            naming.Ask("New plan", "You can pick its fight ID afterwards.", "", name =>
-            {
-                New(name);
-                Say($"Made {name}. Pick its fight ID so that it is chosen by itself in the fight.");
-            });
+        ImGui.BeginDisabled(name.Length == 0);
+        var made = ImGui.Button("New plan");
+        ImGui.EndDisabled();
+        if (name.Length == 0 || !made && !enter)
+            return;
+        New(name);
+        newName = "";
+        Say($"Made {name}.");
+    }
+
+    /// <summary>The player's plans, to open one.</summary>
+    private void DrawMine()
+    {
+        if (config.CustomPlans.Count == 0)
+            return;
+        Widgets.Header("My plans");
+        foreach (var x in config.CustomPlans.ToList())
+        {
+            var fight = x.Cfc == 0 ? "no fight ID" : duty(x.Cfc)?.Name ?? $"duty {x.Cfc}";
+            if (!ImGui.Selectable($"{x.Name}  ({fight}){(session.HasPriority(x) ? "  Priority" : "")}##{x.Id}"))
+                continue;
+            Open(x);
+            Say("");
+        }
     }
 
     /// <summary>Picks the duty of a plan from the saved ones, or from all by name or ID. It counts once it is saved.</summary>
@@ -294,16 +311,21 @@ public sealed class CustomTab(Session session, Configuration config, Action save
 
         void Use(Duty duty)
         {
+            // It keeps its priority, unless another plan has it there.
+            var priority = session.HasPriority(plan);
+            session.SetPriority(plan, false);
             (plan.Cfc, plan.Territory, plan.Level) = (duty.Cfc, duty.Territory, duty.Level);
             if (plan.Name.StartsWith(NoName, StringComparison.Ordinal))
                 plan.Name = duty.Name;
             var undo = ReferenceEquals(readInto, plan);
             Changed(plan);
+            if (priority && session.ForDuty(duty.Cfc) is { } other && !session.HasPriority(other))
+                session.SetPriority(plan, true);
             var now = config.CustomPlans.First(x => x.Id == plan.Id);
             if (undo)
                 readInto = now;
             Open(now);
-            Say($"This plan is for {duty.Name}. It is chosen by itself when you enter it.");
+            Say(session.ForDuty(duty.Cfc) is { } used && used.Id != now.Id ? $"This plan is for {duty.Name}. Tick Priority to use it there instead of {used.Name}." : $"This plan is for {duty.Name}. It is used when you enter it.");
         }
     }
 
@@ -316,12 +338,28 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         if (ImGui.IsItemDeactivatedAfterEdit())
             Changed(plan);
         if (plan.Cfc == 0)
-            Widgets.Text(Widgets.Soon, "No fight ID yet. The plan needs one to be chosen by itself.");
+            Widgets.Text(Widgets.Now, "Select a fight ID for this plan. If your fight is not available, enter it once and try again.");
         else
             ImGui.TextUnformatted($"Duty ID {plan.Cfc}{(plan.Territory > 0 ? $", zone ID {plan.Territory}" : "")}, level {plan.Level}");
-        ImGui.SameLine();
-        if (ImGui.SmallButton(plan.Cfc == 0 ? "Pick the fight ID" : "Change the fight ID"))
+        if (plan.Cfc != 0)
+            ImGui.SameLine();
+        if (ImGui.SmallButton(plan.Cfc == 0 ? "Select the fight ID" : "Change the fight ID"))
             (changingDuty, chosen, unchosen, search, found) = (!changingDuty, null, false, "", []);
+        if (plan.Cfc != 0)
+        {
+            ImGui.SameLine();
+            var priority = session.HasPriority(plan);
+            if (ImGui.Checkbox("Priority", ref priority))
+            {
+                session.SetPriority(plan, priority);
+                var used = session.ForDuty(plan.Cfc)!;
+                // Already inside: it counts right away.
+                if (currentDuty()?.Cfc == plan.Cfc && session.Clock.State == ClockState.Stopped)
+                    session.Select(used.Id);
+                Say($"{used.Name} is used when you enter this fight.");
+            }
+            Widgets.Tip("Uses this plan when you enter its fight. Without a plan with priority, the official one is used. Only one plan for each fight can have it.");
+        }
         if (changingDuty)
             DrawDuty(plan);
         if (ImGui.Button("Open timeline"))

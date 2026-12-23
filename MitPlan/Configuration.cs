@@ -30,7 +30,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Changes to official plans from before 2.5, by plan id. They become plans of the player's own on the first start.</summary>
     public Dictionary<string, PlanEdits> Edits { get; set; } = [];
     public List<PlanData> CustomPlans { get; set; } = [];
-    /// <summary>The plan last picked for each duty, so that it comes back on the next visit.</summary>
+    /// <summary>The player's own plan that goes before the official one, by duty.</summary>
+    public Dictionary<uint, string> Priority { get; set; } = [];
+    /// <summary>The plan last picked for each duty. It comes back on the next visit if there is no official plan.</summary>
     public Dictionary<uint, string> Chosen { get; set; } = [];
 
     /// <summary>The name shown with plans the player uploads. Empty to upload without one.</summary>
@@ -91,6 +93,7 @@ public sealed class Configuration : IPluginConfiguration
     {
         Edits ??= [];
         CustomPlans ??= [];
+        Priority ??= [];
         Chosen ??= [];
         UploadName ??= "";
         Uploads ??= [];

@@ -137,13 +137,15 @@ public sealed class Plugin : IDalamudPlugin
         var myJob = now == 0 ? 0 : me!.ClassJob.RowId;
         if (now == duty && myJob == job)
             return;
+        var entered = now != duty;
         (duty, job) = (now, myJob);
         if (session.ForDuty(now) is not { } plan)
         {
             setup.IsOpen = false;
             return;
         }
-        if (plan.Id != session.Plan.Id)
+        // A plan picked by hand inside stays until the player leaves.
+        if ((entered || session.Plan.Cfc != now) && plan.Id != session.Plan.Id)
             session.Select(plan.Id);
         if (config.PopupOnEnter)
             setup.IsOpen = true;
@@ -154,7 +156,7 @@ public sealed class Plugin : IDalamudPlugin
         switch (arguments.Trim().ToLowerInvariant())
         {
             case "p":
-                if (session.ForDuty(CurrentCfc) is { } plan && plan.Id != session.Plan.Id)
+                if (session.ForDuty(CurrentCfc) is { } plan && session.Plan.Cfc != plan.Cfc)
                     session.Select(plan.Id);
                 setup.IsOpen = true;
                 break;

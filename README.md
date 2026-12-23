@@ -38,7 +38,8 @@ MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, T
 - **Official Mit Plan.** The ones that come with MitPlan. They cannot be changed, but "Make a copy" gives you your own version that can.
 - **Community Mit Plan.** The ones players shared. "Make a copy" saves one to My Plans, no account needed.
 
-MitPlan remembers the plan you last picked for each fight and brings it back when you enter it.
+When you enter a fight, MitPlan changes to its official plan. To use your own instead, tick "Priority" on it in My Plans. You can still pick any other
+plan once you are inside.
 
 To share a plan, press "Upload to community plans" in My Plans. No account is needed, and your name is optional. The plan is public and in the
 list about a minute later. You can upload one plan a day for each fight, change an uploaded one at any time with "Update my uploaded plan", and delete it in the community list.
@@ -52,9 +53,9 @@ My Plans adds a fight MitPlan does not have, or your own plan for one it has. Ev
 1. Under "Mit sheet", open the [preset](https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/), make a copy and
    write in the mechanics, their times and the mits.
 2. Paste the link of your copy, shared with anyone who has the link, or choose the .xlsx file from your PC. MitPlan fills in the timeline and mits.
-   You can also press "New plan", give it a name and write it in the plugin.
-3. Press "Pick the fight ID" at any time, click a fight and press Save. Every fight you enter is saved in that list, and you can search all others.
-   From then on the plan is chosen by itself whenever you enter that fight.
+   You can also write a name in My Plans, press "New plan" and write the plan in the plugin.
+3. Press "Select the fight ID" at any time, click a fight and press Save. Every fight you enter is saved in that list, and you can search all others.
+   From then on the plan is used whenever you enter that fight. If the fight also has an official plan, tick "Priority" to use yours.
 
 What else there is:
 
