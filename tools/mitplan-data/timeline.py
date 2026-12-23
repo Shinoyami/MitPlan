@@ -11,8 +11,27 @@ PATCHES = {
         dict(t=1340.0, name="Primal 3", type="Ability", ids=["2CD3", "2CD4", "2CD5"], before=10, after=8)]},
     "ucob": {"window": [(617.7, "26C1", 80, 5), (948.3, "26B6", 330, 5), (1814.1, "26BA", 300, 10),
                         (2228.1, "26BA", 390, 10)]},
+    # Pure of Heart ends a little before the spear can be hit. In P7 the eyes' Resentment comes 17 s before Shockwave.
+    "dsr": {"drop_from": 3809.4, "drop_to": 3999.9, "add": [
+        dict(t=2036.4, name="--untargetable--"),
+        dict(t=3983.0, name="Resentment", type="Ability", ids=["717A"], before=300, after=5)]},
     "fru": {"window": [(210.3, "9CFF", 210, 5)]},
     "dmu": {"window": [(320.1, "C24C", 320, 5), (1095.0, "C2DC", 500, 10)]},
+}
+
+# Which enemy becoming targetable opens each phase: (time, base ids, how far ahead of that time it may come).
+# Ids are facts of the game, cross-checked with BossMod's encounter modules (BSD-3, awgil/ffxiv_bossmod).
+BOSSES = {
+    "ucob": [(421.1, ["1FE1"], 421), (1016.3, ["1FE8"], 600), (1505.1, ["1FDF"], 480), (2361.2, ["1FE8"], 850)],
+    # Garuda needs none: the pull itself starts her phase.
+    "uwu": [(307.1, ["221A"], 307), (605.3, ["2217"], 295), (802.0, ["221C"], 195), (1000.0, ["221E"], 195)],
+    "tea": [(229.1, ["2C4C", "2C4E"], 229), (511.4, ["2C53"], 280), (845.4, ["2C55"], 330)],
+    # 541.6 is also where a pull from the checkpoint starts: Thordan's first cast comes 8.4 s later either way.
+    "dsr": [(541.6, ["313C"], 541.6), (1002.3, ["313D"], 460), (1502.9, ["3141", "3142"], 495), (2000.3, ["313B"], 490),
+            (2995.9, ["3143"], 990), (3517.3, ["3144", "3145"], 500), (4024.8, ["3148"], 500)],
+    "top": [(202.3, ["3D60", "3D61"], 202), (432.3, ["3D65"], 230), (715.6, ["3D68"], 110), (1154.7, ["3D6D"], 440)],
+    "fru": [(204.1, ["459F"], 204), (514.3, ["45A7"], 300), (680.8, ["45A9"], 160), (1029.6, ["45AF"], 340)],
+    "dmu": [(307.6, ["4C32"], 307), (640.3, ["4C34", "4C35"], 330), (1089.9, ["482B"], 440), (1393.0, ["4C37"], 300)],
 }
 
 
@@ -78,6 +97,12 @@ def parse(path, fight):
         hit = [r for r in rows if r["t"] == t and i in r.get("ids", [])]
         assert hit, (fight, t, i)
         hit[0]["before"], hit[0]["after"] = b, a
+    for t, ids, before in BOSSES.get(fight, []):
+        row = next((r for r in rows if abs(r["t"] - t) < 0.3 and "targetable" in r["name"] and "untarg" not in r["name"]
+                    and "type" not in r), None)
+        if row is None:
+            rows.append(row := dict(name="--targetable--"))
+        row.update(t=t, type="Target", ids=ids, before=before, after=10)
     out = []
     for r in rows:
         if isinstance(r.get("jump"), str):

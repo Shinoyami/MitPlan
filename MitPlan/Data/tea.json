@@ -6,8 +6,8 @@
 "level": 80,
 "phases": [
 {"name": "P1 Living Liquid", "start": 0},
-{"name": "P2 Brute Justice + Cruise Chaser", "start": 196},
-{"name": "P3 Alexander Prime", "start": 490},
+{"name": "P2 Brute Justice + Cruise Chaser", "start": 194, "afterPrev": 194.8},
+{"name": "P3 Alexander Prime", "start": 484, "afterPrev": 484.5, "afterKill": 773.8},
 {"name": "P4 Perfect Alexander", "start": 840}
 ],
 "timeline": [
@@ -67,7 +67,7 @@
 {"t": 221.4, "name": "#7 Alpha Sword", "type": "Ability", "ids": ["4834"], "before": 2.5, "after": 2.5},
 {"t": 222.9, "name": "#8 Super Blassty Charge", "type": "Ability", "ids": ["4B4F"], "before": 2.5, "after": 2.5},
 {"t": 226.1, "name": "J Kick", "type": "Ability", "ids": ["4854"], "before": 250.0, "after": 5.0},
-{"t": 229.1, "name": "--targetable--"},
+{"t": 229.1, "name": "--targetable--", "type": "Target", "ids": ["2C4C", "2C4E"], "before": 229, "after": 10},
 {"t": 238.3, "name": "Whirlwind", "type": "Ability", "ids": ["49C2"], "before": 2.5, "after": 2.5},
 {"t": 241.3, "name": "Judgment Nisi", "type": "Ability", "ids": ["483E"], "before": 2.5, "after": 2.5},
 {"t": 247.4, "name": "Link-Up", "type": "Ability", "ids": ["483F"], "before": 2.5, "after": 2.5},
@@ -104,7 +104,7 @@
 {"t": 506.1, "name": "Alpha Sword"},
 {"t": 507.2, "name": "Alpha Sword"},
 {"t": 507.4, "name": "Flarethrower 2"},
-{"t": 511.4, "name": "--targetable--"},
+{"t": 511.4, "name": "--targetable--", "type": "Target", "ids": ["2C53"], "before": 280, "after": 10},
 {"t": 521.5, "name": "Chastening Heat", "type": "Ability", "ids": ["4A80"], "before": 2.5, "after": 2.5},
 {"t": 524.6, "name": "Divine Spear 1"},
 {"t": 526.7, "name": "Divine Spear 2"},
@@ -162,7 +162,7 @@
 {"t": 771.9, "name": "Divine Judgment Enrage", "type": "Ability", "ids": ["4879"], "before": 67.0, "after": 5.0},
 {"t": 787.3, "name": "Divine Judgment", "type": "Ability", "ids": ["487A"], "before": 2.5, "after": 2.5},
 {"t": 787.4, "name": "Down for the Count", "dur": 57.0},
-{"t": 845.4, "name": "--targetable--"},
+{"t": 845.4, "name": "--targetable--", "type": "Target", "ids": ["2C55"], "before": 330, "after": 10},
 {"t": 900.0, "name": "--sync--", "type": "Ability", "ids": ["4A8B"], "before": 900.0, "after": 0.0},
 {"t": 909.1, "name": "The Final Word", "type": "Ability", "ids": ["487D"], "before": 2.5, "after": 2.5},
 {"t": 916.1, "name": "Ordained Motion/Stillness", "type": "Ability", "ids": ["487E", "487F"], "before": 2.5, "after": 2.5},

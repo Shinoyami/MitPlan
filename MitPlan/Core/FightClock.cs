@@ -15,7 +15,8 @@ public enum ClockState
 /// <summary>What the enemies look like this frame.</summary>
 /// <param name="AnyTargetable">At least one hostile enemy can be targeted.</param>
 /// <param name="FreshBoss">A boss that was not targetable before is, at full health.</param>
-public readonly record struct Enemies(bool AnyTargetable, bool FreshBoss);
+/// <param name="Standing">A finished boss, held at 1 HP, can still be targeted. Fixed gaps count from when it leaves.</param>
+public readonly record struct Enemies(bool AnyTargetable, bool FreshBoss, bool Standing = false);
 
 /// <summary>
 /// Follows a fight along its timeline. Every known enemy cast, ability, line of dialogue, status or object
@@ -23,11 +24,13 @@ public readonly record struct Enemies(bool AnyTargetable, bool FreshBoss);
 /// </summary>
 public sealed class FightClock(PlanData plan)
 {
-    private const double ScriptedMargin = 4, GoneFor = 1, BackwardsReset = 5;
+    private const double ScriptedMargin = 4, GoneFor = 1, BackwardsReset = 5, OpenerWindow = 100, LateOpener = 60;
 
     private double origin;
     private double last;
     private double? goneSince;
+    /// <summary>Since when nothing can be targeted, not even a finished boss held at 1 HP.</summary>
+    private double? leftSince;
     private bool sawEnemy;
     private (TimelineRow Row, uint Id, double At)? predictedJump;
     /// <summary>Where the old phase was, in case an estimated start of the next one turns out wrong.</summary>
@@ -132,6 +135,7 @@ public sealed class FightClock(PlanData plan)
 
     private void Watch(Enemies e, double now)
     {
+        leftSince = e.AnyTargetable || e.Standing ? null : leftSince ?? now;
         if (e.AnyTargetable)
         {
             goneSince = null;
@@ -158,17 +162,34 @@ public sealed class FightClock(PlanData plan)
             }
             return;
         }
+        if (State == ClockState.Transition)
+            Estimate(now);
         if (!sawEnemy || State != ClockState.Running || Estimated)
             return;
         goneSince ??= now;
-        if (now - goneSince < GoneFor || Phase + 1 >= plan.Phases.Count || ScriptedAbsence(Time(now)))
+        if (now - goneSince < GoneFor || ScriptedAbsence(Time(now)))
+            return;
+        if (plan.Phases[Phase].AfterKill is { } rest && Time(now) < rest)
+        {
+            if (leftSince is not { } left)
+                return;
+            Set(rest + now - left, now, "bosses dead", Phase);
+            goneSince = null;
+            sawEnemy = false;
+            return;
+        }
+        if (Phase + 1 >= plan.Phases.Count)
             return;
         State = ClockState.Transition;
         Log?.Invoke($"{plan.Phases[Phase].Name} ended at {Time(goneSince.Value):0.0}");
-        if (plan.Phases[Phase + 1].AfterPrev is not { } start)
+        Estimate(now);
+    }
+
+    private void Estimate(double now)
+    {
+        if (leftSince is not { } gone || plan.Phases[Phase + 1].AfterPrev is not { } start)
             return;
         // The gap before the next phase is fixed, so its first mitigation can already be counted down.
-        var gone = goneSince.Value;
         resume = (origin, Phase);
         Set(start + now - gone, now, "phase end", Phase + 1);
         Estimated = true;
@@ -197,8 +218,12 @@ public sealed class FightClock(PlanData plan)
         x.Targetable && x.T >= plan.Phases[Phase + 1].Start && x.T < plan.PhaseEnd(Phase + 1));
 
     private TimelineRow? Best(SyncType type, uint id, double t) => plan.Timeline
-        .Where(x => x.Type == type && t >= x.T - x.Before && t <= x.T + x.After && x.Matches(id))
+        .Where(x => x.Type == type && t >= x.T - x.Before && t <= x.T + Late(x) && x.Matches(id))
         .OrderBy(x => Math.Abs(x.T - t)).FirstOrDefault();
+
+    /// <summary>An estimated start may run ahead of the fight, so what really opens the phase is accepted late.</summary>
+    private double Late(TimelineRow x) =>
+        Estimated && x.Before >= OpenerWindow && plan.PhaseAt(x.T) == Phase ? Math.Max(x.After, LateOpener) : x.After;
 
     private void Sync(TimelineRow row, double t, double now, string how, int? phase = null)
     {

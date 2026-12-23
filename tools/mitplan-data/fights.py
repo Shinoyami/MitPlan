@@ -21,7 +21,8 @@ ST1, ST2 = [1608.1, 1661.3, 1711.3], [2008.1, 2061.3, 2111.3]
 MF1 = [1814.1, 1914.1]
 FIGHTS["ucob"] = dict(
     name="The Unending Coil of Bahamut (UCOB)", cfc=280, territory=733, level=70, zone="04-sb/ultimate/unending_coil_ultimate",
-    phases=[("P1 Twintania", 0), ("P2 Nael", 400), ("P3 Bahamut Prime", 1000), ("P4 Adds", 1488), ("P5 Golden Bahamut", 2300)],
+    phases=[("P1 Twintania", 0), ("P2 Nael", 399), ("P3 Bahamut Prime", 1000), ("P4 Adds", 1488), ("P5 Golden Bahamut", 2300)],
+    prev_end={"P2 Nael": 399.1, "P3 Bahamut Prime": 1000.0},
     tabs=[
         dict(tab="Tank", kind="tank", generic=True, who={"C": "MT", "G": "OT"}, label="B", rows={
             12: 6.5, 14: 23.9, 16: 132.3, 18: 236.4, 20: 239.4, 22: 254.4,
@@ -95,7 +96,8 @@ FIGHTS["uwu"] = dict(
 wave = lambda n: round(705.7 + 3.125 * n, 1)
 FIGHTS["tea"] = dict(
     name="The Epic of Alexander (TEA)", cfc=694, territory=887, level=80, zone="05-shb/ultimate/the_epic_of_alexander",
-    phases=[("P1 Living Liquid", 0), ("P2 Brute Justice + Cruise Chaser", 196), ("P3 Alexander Prime", 490), ("P4 Perfect Alexander", 840)],
+    phases=[("P1 Living Liquid", 0), ("P2 Brute Justice + Cruise Chaser", 194), ("P3 Alexander Prime", 484), ("P4 Perfect Alexander", 840)],
+    prev_end={"P2 Brute Justice + Cruise Chaser": 194.8, "P3 Alexander Prime": 484.5}, after_kill={"P3 Alexander Prime": 773.8},
     tabs=[
         dict(tab="LLBJCC", kind="party", who=STD, label="B", rows={
             12: 0.0, 14: 11.4, 16: 19.5, 18: 37.7, 20: (39.7, 50.3), 22: 56.7, 24: 69.8, 26: (81.1, 86.7), 28: 91.7, 30: 107.0, 32: 207.4,
@@ -115,9 +117,10 @@ DUO_DSR = {  # label (normalised) -> times inside each phase heading
     "P7": {"ahk morn 1": (4057.0, 4062.5), "ahk morn 2": (4135.6, 4142.2), "ahk morn 3": (4215.5, 4223.2)}}
 FIGHTS["dsr"] = dict(
     name="Dragonsong's Reprise (DSR)", cfc=788, territory=968, level=90, zone="06-ew/ultimate/dragonsongs_reprise_ultimate",
-    phases=[("P1 Vault Knights", 0), ("P2 Thordan", 540), ("P3 Nidhogg", 993), ("P4 Eyes", 1500), ("P4.5 Rewind", 1999), ("P5 Dark Thordan", 2980),
-            ("P6 Double Dragons", 3500), ("P7 Dragon King", 4000)],
-    prev_end={"P3 Nidhogg": 993.1},
+    phases=[("P1 Vault Knights", 0), ("P2 Thordan", 540), ("P3 Nidhogg", 993), ("P4 Eyes", 1485), ("P4.5 Rewind", 1980), ("P5 Dark Thordan", 2980),
+            ("P6 Double Dragons", 3500), ("P7 Dragon King", 3972)],
+    prev_end={"P3 Nidhogg": 993.1, "P4 Eyes": 1485.6, "P4.5 Rewind": 1980.4, "P5 Dark Thordan": 2980.7, "P7 Dragon King": 3972.7},
+    after_kill={"P1 Vault Knights": 495.9},
     tabs=[
         dict(tab="Vault Knights", kind="tank", who={"G": "MT", "H": "OT"}, label="D", rows={
             3: 10.0, 5: (25.3, 27.8), 6: 28.2, 8: 44.8, 9: 51.9, 11: 60.9, 13: 69.1, 14: 75.0, 15: 88.2, 17: 94.0, 18: 102.2, 20: 114.0,
@@ -146,7 +149,8 @@ DUO_TOP = {
     "P6": {"cosmo memory": (1172.8, 1176.0), "cosmo dive 1": 1199.3, "wave cannon 1": 1244.3, "wave cannon 2": 1278.2, "cosmo dive 2": 1312.4}}
 FIGHTS["top"] = dict(
     name="The Omega Protocol (TOP)", cfc=908, territory=1122, level=90, zone="06-ew/ultimate/the_omega_protocol",
-    phases=[("P1 Beetle Omega", 0), ("P2 Omega-M/F", 200), ("P3 Final Omega", 400), ("P4 Blue Screen", 600), ("P5 Run: Dynamis", 700), ("P6 Alpha Omega", 1100)],
+    phases=[("P1 Beetle Omega", 0), ("P2 Omega-M/F", 198), ("P3 Final Omega", 400), ("P4 Blue Screen", 600), ("P5 Run: Dynamis", 700), ("P6 Alpha Omega", 1100)],
+    prev_end={"P2 Omega-M/F": 198.9, "P3 Final Omega": 400.0, "P4 Blue Screen": 600.0},
     tabs=[
         dict(tab="Beetle", kind="party", who=TOPC, label="B", rows={18: (38.1, 56.1), 20: 81.3, 22: 81.3, 25: 87.3, 28: 93.3, 30: 99.3}),
         dict(tab="MF", kind="party", who=STD, label="B", rows={15: [309.7, 318.8]}),
@@ -166,8 +170,8 @@ FIGHTS["top"] = dict(
 # ----------------------------------------------------------------------------- FRU
 FIGHTS["fru"] = dict(
     name="Futures Rewritten (FRU)", cfc=1006, territory=1238, level=100, zone="07-dt/ultimate/futures_rewritten",
-    phases=[("P1 Fatebreaker", 0), ("P2 Usurper of Frost", 200), ("P3 Oracle of Darkness", 485), ("P4 Enter the Dragon", 678), ("P5 Pandora", 950)],
-    prev_end={"P3 Oracle of Darkness": 488.8},
+    phases=[("P1 Fatebreaker", 0), ("P2 Usurper of Frost", 199), ("P3 Oracle of Darkness", 485), ("P4 Enter the Dragon", 675), ("P5 Pandora", 950)],
+    prev_end={"P2 Usurper of Frost": 199.7, "P3 Oracle of Darkness": 488.8, "P4 Enter the Dragon": 675.3},
     tabs=[
         dict(tab="Fatebreaker (P1)", kind="party", who=IKUYA, label="B", rows={8: (14.6, 16.6), 12: (56.6, 58.6), 14: 86.0, 16: (105.5, 108.4), 18: (110.8, 113.3), 20: 121.3}),
         dict(tab="Usurper of Frost (P2)", kind="party", who=IKUYA, label="B", rows={8: (215.3, 219.4), 10: 235.9, 12: (255.5, 260.1), 14: 283.3, 16: (307.1, 317.2), 18: 323.3, 20: 332.7,
@@ -188,8 +192,8 @@ FIGHTS["fru"] = dict(
 CH, EX = "Prio:WAR>DRK>GNB>PLD", "Prio:PLD>GNB>DRK>WAR"
 FIGHTS["dmu"] = dict(
     name="Dancing Mad (DMU)", cfc=1094, territory=1363, level=100, zone="07-dt/ultimate/dancing_mad",
-    phases=[("P1 Kefka", 0), ("P2 Forsaken Kefka", 297), ("P3 Chaos & Exdeath", 597), ("P4 Kefka Says", 1085), ("P5 Kefka Reimagined", 1355)],
-    prev_end={"P4 Kefka Says": 1085.5},
+    phases=[("P1 Kefka", 0), ("P2 Forsaken Kefka", 297), ("P3 Chaos & Exdeath", 594), ("P4 Kefka Says", 1085), ("P5 Kefka Reimagined", 1355)],
+    prev_end={"P2 Forsaken Kefka": 297.3, "P3 Chaos & Exdeath": 594.6, "P4 Kefka Says": 1085.5},
     tabs=[
         dict(tab="P1 | Kefka", kind="party", who=DMUC, label="B", rows={8: 37.4, 10: 42.5, 12: 49.6, 14: 62.7, 16: 87.2, 18: 105.8, 20: 118.1, 22: 132.4, 24: 170.6, 26: 173.4, 28: 186.3}),
         dict(tab="P2 | Forsaken Kefka", kind="party", who=DMUC, label="B", rows={8: 320.1, 10: 335.3, 12: 349.1, 14: 358.4, 16: 369.4, 18: 379.4, 20: 390.5, 22: 400.5, 24: 411.4, 26: 421.4, 28: 441.1, 30: 469.5, 32: 476.7}),

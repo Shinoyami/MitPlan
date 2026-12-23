@@ -36,6 +36,7 @@ public sealed unsafe class CombatWatcher : IDisposable
 
     private readonly Dictionary<ulong, uint> casting = [];
     private readonly HashSet<ulong> targetable = [];
+    private readonly HashSet<ulong> shown = [];
     private readonly HashSet<(ulong, uint)> statuses = [];
     private readonly HashSet<ulong> spawned = [];
     private readonly HashSet<ulong> seen = [];
@@ -92,6 +93,7 @@ public sealed unsafe class CombatWatcher : IDisposable
     {
         casting.Clear();
         targetable.Clear();
+        shown.Clear();
         statuses.Clear();
         spawned.Clear();
         bossHp = 0;
@@ -143,6 +145,7 @@ public sealed unsafe class CombatWatcher : IDisposable
         LoadTexts();
         var any = false;
         var fresh = false;
+        var standing = false;
         seen.Clear();
         foreach (var o in objects)
         {
@@ -156,8 +159,16 @@ public sealed unsafe class CombatWatcher : IDisposable
             seen.Add(npc.GameObjectId);
             ReadCast(npc, now);
 
+            var present = npc.IsTargetable && !npc.IsDead;
+            if (!present)
+                shown.Remove(npc.GameObjectId);
+            else if (shown.Add(npc.GameObjectId))
+                session.Clock.OnSignal(SyncType.Target, npc.BaseId, now);
+
             // A boss held at 1 HP is finished even though it is still standing there.
-            var up = npc.BattleNpcKind == BattleNpcSubKind.Combatant && npc.IsTargetable && !npc.IsDead && npc.CurrentHp > 1;
+            var enemy = npc.BattleNpcKind == BattleNpcSubKind.Combatant && present;
+            standing |= enemy;
+            var up = enemy && npc.CurrentHp > 1;
             if (!up)
             {
                 targetable.Remove(npc.GameObjectId);
@@ -171,9 +182,10 @@ public sealed unsafe class CombatWatcher : IDisposable
         }
         // Forget enemies that left without going through "untargetable" first.
         targetable.IntersectWith(seen);
+        shown.IntersectWith(seen);
         foreach (var gone in casting.Keys.Where(x => !seen.Contains(x)).ToList())
             casting.Remove(gone);
-        return new Enemies(any, fresh);
+        return new Enemies(any, fresh, standing);
     }
 
     private void ReadCast(IBattleNpc npc, double now)

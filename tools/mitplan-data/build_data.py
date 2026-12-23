@@ -249,9 +249,9 @@ def build(fid, f, sheets, cb):
 
     # Merge the same press listed for several columns (e.g. a shared cell) into one entry.
     entries.sort(key=lambda e: (e["t"], e["skill"], e["id"]))
-    prov = f.get("prev_end", {})
+    prov, kill = f.get("prev_end", {}), f.get("after_kill", {})
     data = dict(id=fid, name=f["name"], cfc=f["cfc"], territory=f["territory"], level=f["level"],
-                phases=[dict(name=n, start=s, **({"afterPrev": prov[n]} if n in prov else {})) for n, s in phases],
+                phases=[dict(name=n, start=s, **({"afterPrev": prov[n]} if n in prov else {}), **({"afterKill": kill[n]} if n in kill else {})) for n, s in phases],
                 timeline=tl, entries=entries)
     text = "{\n" + ",\n".join(f'"{k}": ' + (json.dumps(v, ensure_ascii=False) if k not in ("timeline", "entries", "phases") else
            "[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in v) + "\n]") for k, v in data.items()) + "\n}\n"

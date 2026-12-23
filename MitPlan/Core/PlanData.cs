@@ -47,6 +47,8 @@ public sealed class Phase
     public double Start { get; set; }
     /// <summary>Clock value to assume the moment the previous phase ends, when the gap between them is fixed.</summary>
     public double? AfterPrev { get; set; }
+    /// <summary>Clock value the moment this phase's boss dies, for phases that go on after that (Pure of Heart, tank LB).</summary>
+    public double? AfterKill { get; set; }
 }
 
 public enum SyncType
@@ -63,6 +65,8 @@ public enum SyncType
     Status,
     /// <summary>An object with this base id appears.</summary>
     Spawn,
+    /// <summary>The enemy with this base id becomes targetable. The surest sign that a phase has begun.</summary>
+    Target,
 }
 
 public sealed class TimelineRow
