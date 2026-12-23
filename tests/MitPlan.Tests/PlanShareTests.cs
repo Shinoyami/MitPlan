@@ -91,4 +91,17 @@ public class PlanShareTests
         Assert.Equal(new CommunityPlan(3, "New", "c", 5, 2, 7, "hi", "2026-12-23"), list[2]);
         Assert.Equal(("", true), (list[1].About, list[1].Official));
     }
+
+    [Fact]
+    public void TheListCanBeSorted()
+    {
+        CommunityPlan P(int id, int up, int down, int downloads, string updated) => new(id, "x", "", 5, 1, 1, "", updated, false, up, down, downloads);
+        CommunityPlan[] plans = [P(1, 5, 9, 3, "2026-12-01"), P(2, 4, 0, 3, "2026-12-02"), P(3, 0, 0, 40, "2026-12-03"), P(4, 0, 1, 0, "2026-12-04")];
+        int[] By(PlanOrder x) => [.. PlanShare.Sort(plans, x).Select(y => y.Id)];
+        Assert.Equal([2, 3, 4, 1], By(PlanOrder.BestLiked));
+        Assert.Equal([1, 2, 3, 4], By(PlanOrder.Upvotes));
+        Assert.Equal([3, 2, 1, 4], By(PlanOrder.Downloads));
+        Assert.Equal([4, 3, 2, 1], By(PlanOrder.Newest));
+        Assert.Equal(7, PlanShare.ReadList("""{"plans":[{"id":1,"name":"A","cfc":5,"downloads":7}]}""")[0].Downloads);
+    }
 }

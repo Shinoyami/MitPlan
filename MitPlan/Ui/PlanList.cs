@@ -21,12 +21,15 @@ public sealed class PlanList(Session session, Configuration config, Action save,
     private CommunityPlan? wanted;
     private Task<(int Up, int Down)>? voting;
     private (int Id, int Vote) voted;
+    private (int Id, Task<int> All)? counting;
+    private PlanOrder order;
     private readonly Dictionary<uint, string> duties = [];
 
     public void Draw()
     {
         Take();
         TakeVote();
+        TakeCount();
         if (!ImGui.BeginTabBar("##plans"))
             return;
         if (ImGui.BeginTabItem("My Plans", showMine ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
@@ -71,7 +74,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
         Widgets.Wrapped("The plans that come with MitPlan. The right one is also chosen by itself when you enter its fight. They cannot be changed. Make a copy to have your own version, which can.");
         DrawMessage();
         // Official plans added since this version came out. Without a connection the built-in ones are still there.
-        list ??= downloads.Community();
+        list ??= Get();
         var more = list.IsCompletedSuccessfully ? list.Result.Where(x => x.Official).ToList() : [];
         if (more.Count > 0)
         {
@@ -112,7 +115,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
 
     private void DrawCommunity()
     {
-        list ??= downloads.Community();
+        list ??= Get();
         Widgets.Wrapped("Plans other players shared. Share your own with \"Upload to community plans\" in My Plans.");
         ImGui.SetNextItemWidth(Widgets.Px(300));
         ImGui.InputTextWithHint("##search", "Search fight, plan or player", ref search, 80);
@@ -125,10 +128,21 @@ public sealed class PlanList(Session session, Configuration config, Action save,
         ImGui.BeginDisabled(!list.IsCompleted);
         if (ImGui.Button("Refresh"))
         {
-            list = downloads.Community();
+            list = Get();
             Say("");
         }
         ImGui.EndDisabled();
+        ImGui.SetNextItemWidth(Widgets.Px(160));
+        if (ImGui.BeginCombo("Sort by", Name(order)))
+        {
+            foreach (var x in Enum.GetValues<PlanOrder>())
+                if (ImGui.Selectable(Name(x), x == order) && x != order)
+                {
+                    order = x;
+                    Sort();
+                }
+            ImGui.EndCombo();
+        }
         DrawMessage();
         if (!list.IsCompleted)
         {
@@ -149,12 +163,13 @@ public sealed class PlanList(Session session, Configuration config, Action save,
         }
         DrawShared("##community", plans);
 
+        static string Name(PlanOrder x) => x switch { PlanOrder.BestLiked => "Best liked", PlanOrder.Downloads => "Most downloads", PlanOrder.Upvotes => "Most upvotes", _ => "Newest" };
         bool Has(string text) => text.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private void DrawShared(string id, List<CommunityPlan> plans)
     {
-        if (!Table(id, ("Fight", 2), ("Plan", 3), ("By", 1), ("Mits", 0), ("Changed", 0), ("Votes", 0), ("", 0)))
+        if (!Table(id, ("Fight", 2), ("Plan", 3), ("By", 1), ("Mits", 0), ("Changed", 0), ("Downloads", 0), ("Votes", 0), ("", 0)))
             return;
         foreach (var x in plans)
         {
@@ -171,6 +186,8 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             ImGui.TextUnformatted(x.Mits.ToString());
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(x.Updated);
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(x.Downloads.ToString());
             ImGui.TableNextColumn();
             DrawVotes(x);
             ImGui.TableNextColumn();
@@ -243,6 +260,34 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             list.Result[i] = list.Result[i] with { Up = done.Result.Up, Down = done.Result.Down };
     }
 
+    /// <summary>Only when the player asks for it: plans do not move away under the mouse after a vote.</summary>
+    private void Sort()
+    {
+        if (list is { IsCompletedSuccessfully: true })
+            list = Task.FromResult(PlanShare.Sort(list.Result, order));
+    }
+
+    private async Task<List<CommunityPlan>> Get()
+    {
+        var by = order;
+        return PlanShare.Sort(await downloads.Community(), by);
+    }
+
+    private void TakeCount()
+    {
+        if (counting is not { All.IsCompleted: true } done)
+            return;
+        counting = null;
+        // It is only a number to look at, so nobody has to know if it did not work.
+        if (done.All.IsCompletedSuccessfully)
+        {
+            if (list is { IsCompletedSuccessfully: true } && list.Result.FindIndex(x => x.Id == done.Id) is >= 0 and var i)
+                list.Result[i] = list.Result[i] with { Downloads = done.All.Result };
+        }
+        else
+            _ = done.All.Exception;
+    }
+
     /// <summary>The name in the language of the game.</summary>
     private string Fight(uint cfc)
     {
@@ -266,7 +311,10 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             // Without a name it is not a copy, but the player's own upload that is gone from My Plans.
             var own = copyName.Length == 0;
             if (!own)
+            {
                 plan.Name = copyName;
+                counting = (x.Id, downloads.Downloaded(config.CommunityKey, x.Id));
+            }
             if (duty(plan.Cfc) is { } d)
                 (plan.Territory, plan.Level) = (d.Territory, d.Level);
             ToMine(plan, own ? "Change it here, then press \"Update my uploaded plan\"." : $"Saved {plan.Name}. You can change everything in it.");
@@ -285,7 +333,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
         if (id != "##new")
             ImGui.TableSetupScrollFreeze(0, 1);
         foreach (var (name, weight) in columns)
-            ImGui.TableSetupColumn(name, weight > 0 ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, weight > 0 ? weight : Widgets.Px(name switch { "" => 170, "Changed" => 75, "Votes" => 110, _ => 55 }));
+            ImGui.TableSetupColumn(name, weight > 0 ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, weight > 0 ? weight : Widgets.Px(name switch { "" => 170, "Changed" or "Downloads" => 75, "Votes" => 110, _ => 55 }));
         ImGui.TableHeadersRow();
         return true;
     }

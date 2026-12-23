@@ -9,7 +9,9 @@ using System.Text.Json;
 namespace MitPlan.Core;
 
 /// <summary>A plan in the community list.</summary>
-public sealed record CommunityPlan(int Id, string Name, string Author, uint Cfc, int Phases, int Mits, string About, string Updated, bool Official = false, int Up = 0, int Down = 0);
+public sealed record CommunityPlan(int Id, string Name, string Author, uint Cfc, int Phases, int Mits, string About, string Updated, bool Official = false, int Up = 0, int Down = 0, int Downloads = 0);
+
+public enum PlanOrder { BestLiked, Upvotes, Downloads, Newest }
 
 /// <summary>Plans as text to hand around, and the checks for plans that come from somebody else.</summary>
 public static class PlanShare
@@ -112,7 +114,12 @@ public static class PlanShare
         foreach (var x in all.RootElement.GetProperty("plans").EnumerateArray())
             if (x.Deserialize<CommunityPlan>(PlanData.Json) is { Id: > 0, Cfc: > 0 } plan && !string.IsNullOrWhiteSpace(plan.Name))
                 plans.Add(plan with { Name = Line(plan.Name, 120), Author = Line(plan.Author, 40), About = Line(plan.About, 300), Updated = Line(plan.Updated, 10) });
-        // The best liked first, then the newest.
-        return [.. plans.OrderByDescending(x => x.Up - x.Down).ThenByDescending(x => x.Updated, StringComparer.Ordinal).ThenByDescending(x => x.Id)];
+        return Sort(plans, PlanOrder.BestLiked);
     }
+
+    /// <summary>The most of it first. Where that is the same, the best liked and then the newest.</summary>
+    public static List<CommunityPlan> Sort(IEnumerable<CommunityPlan> plans, PlanOrder order) =>
+        [.. plans.OrderByDescending(x => order switch { PlanOrder.Upvotes => x.Up, PlanOrder.Downloads => x.Downloads, _ => 0 })
+            .ThenByDescending(x => order == PlanOrder.Newest ? x.Updated : "", StringComparer.Ordinal)
+            .ThenByDescending(x => x.Up - x.Down).ThenByDescending(x => x.Updated, StringComparer.Ordinal).ThenByDescending(x => x.Id)];
 }

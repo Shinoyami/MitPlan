@@ -42,7 +42,7 @@ MitPlan remembers the plan you last picked for each fight and brings it back whe
 
 To share a plan, press "Upload to community plans" in My Plans. No account is needed, and your name is optional. The plan is public and in the
 list about a minute later. You can upload one plan a day for each fight, and change an uploaded one at any time with "Update my uploaded plan".
-Vote for other plans with the arrows; the best liked are at the top. MitPlan makes a random key to know your uploads and votes by, so they are
+Vote for other plans with the arrows, and sort them by votes, downloads or date. Making a copy counts as a download, once for each player. MitPlan makes a random key to know your uploads, votes and downloads by, so they are
 lost if you delete its settings. Plans are kept in [MitPlanCommunity](https://github.com/Shinoyami/MitPlanCommunity).
 
 ### Your own plan
