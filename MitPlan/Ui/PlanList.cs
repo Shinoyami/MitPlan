@@ -12,7 +12,9 @@ namespace MitPlan.Ui;
 /// <summary>All plans: the player's own, the ones that come with MitPlan, and the ones players shared.</summary>
 public sealed class PlanList(Session session, Configuration config, Action save, CustomTab mine, Downloads downloads, Func<Duty?> currentDuty, Func<uint, Duty?> duty)
 {
-    private readonly CopyPopup copy = new(config);
+    private readonly NamePopup naming = new(config);
+    private readonly DeletePopup deleting = new();
+    private (CommunityPlan Plan, Task Done)? removing;
     private string copyName = "";
     private bool showMine, bad, onlyHere;
     private string message = "", search = "";
@@ -30,6 +32,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
         Take();
         TakeVote();
         TakeCount();
+        TakeRemoved();
         if (!ImGui.BeginTabBar("##plans"))
             return;
         if (ImGui.BeginTabItem("My Plans", showMine ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None))
@@ -49,7 +52,8 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             ImGui.EndTabItem();
         }
         ImGui.EndTabBar();
-        copy.Draw();
+        naming.Draw();
+        deleting.Draw();
     }
 
     private void Say(string text, bool problem = false) => (message, bad) = (text, problem);
@@ -105,7 +109,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             ImGui.EndDisabled();
             ImGui.SameLine();
             if (ImGui.SmallButton("Make a copy"))
-                copy.Ask(plan.Name, name => ToMine(session.CopyOf(plan.Id, name), $"Saved {name}. You can change everything in it."));
+                naming.AskCopy(plan.Name, name => ToMine(session.CopyOf(plan.Id, name), $"Saved {name}. You can change everything in it."));
             ImGui.PopID();
         }
         ImGui.EndTable();
@@ -191,7 +195,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
             ImGui.TableNextColumn();
             DrawVotes(x);
             ImGui.TableNextColumn();
-            ImGui.BeginDisabled(getting != null);
+            ImGui.BeginDisabled(getting != null || removing != null);
             var own = config.Uploads.ContainsKey(x.Id);
             if (own && ImGui.SmallButton("Edit"))
             {
@@ -204,9 +208,15 @@ public sealed class PlanList(Session session, Configuration config, Action save,
                     (wanted, copyName, getting) = (x, "", downloads.CommunityPlan(x.Id, session.Book));
             }
             if (own)
+            {
                 ImGui.SameLine();
+                if (ImGui.SmallButton("Delete"))
+                    deleting.Ask($"Delete {x.Name} from Community Mit Plan?", "Its votes and downloads are lost, and nobody can copy it any more. Your own plan in My Plans stays.",
+                        () => removing = (x, downloads.Delete(config.CommunityKey, x.Id)));
+                ImGui.SameLine();
+            }
             if (ImGui.SmallButton("Make a copy"))
-                copy.Ask(own ? x.Name : $"{x.Name} by {x.Author}", name => (wanted, copyName, getting) = (x, name, downloads.CommunityPlan(x.Id, session.Book)));
+                naming.AskCopy(own ? x.Name : $"{x.Name} by {x.Author}", name => (wanted, copyName, getting) = (x, name, downloads.CommunityPlan(x.Id, session.Book)));
             ImGui.EndDisabled();
             ImGui.PopID();
         }
@@ -273,6 +283,23 @@ public sealed class PlanList(Session session, Configuration config, Action save,
         return PlanShare.Sort(await downloads.Community(), by);
     }
 
+    private void TakeRemoved()
+    {
+        if (removing is not { Done.IsCompleted: true } done)
+            return;
+        removing = null;
+        if (!done.Done.IsCompletedSuccessfully)
+        {
+            Say("Could not delete it. " + (done.Done.Exception?.GetBaseException().Message ?? "It took too long."), true);
+            return;
+        }
+        if (list is { IsCompletedSuccessfully: true })
+            list.Result.RemoveAll(x => x.Id == done.Plan.Id);
+        config.Uploads.Remove(done.Plan.Id);
+        save();
+        Say($"Deleted {done.Plan.Name} from the community plans.");
+    }
+
     private void TakeCount()
     {
         if (counting is not { All.IsCompleted: true } done)
@@ -333,7 +360,7 @@ public sealed class PlanList(Session session, Configuration config, Action save,
         if (id != "##new")
             ImGui.TableSetupScrollFreeze(0, 1);
         foreach (var (name, weight) in columns)
-            ImGui.TableSetupColumn(name, weight > 0 ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, weight > 0 ? weight : Widgets.Px(name switch { "" => 170, "Changed" or "Downloads" => 75, "Votes" => 110, _ => 55 }));
+            ImGui.TableSetupColumn(name, weight > 0 ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, weight > 0 ? weight : Widgets.Px(name switch { "" => 200, "Changed" or "Downloads" => 75, "Votes" => 110, _ => 55 }));
         ImGui.TableHeadersRow();
         return true;
     }

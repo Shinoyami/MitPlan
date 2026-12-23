@@ -57,6 +57,9 @@ public sealed class Downloads : IDisposable
         return (now.GetProperty("up").GetInt32(), now.GetProperty("down").GetInt32());
     });
 
+    /// <summary>Takes a plan of this player off the community list.</summary>
+    public Task Delete(string key, int id) => Task.Run(() => Send($"/{id}/delete", new { key }));
+
     /// <summary>Tells the service that this player made a copy of a plan. It counts everybody once.</summary>
     /// <returns>All downloads of it.</returns>
     public Task<int> Downloaded(string key, int id) => Task.Run(async () => (await Send($"/{id}/download", new { key })).GetProperty("downloads").GetInt32());

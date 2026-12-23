@@ -21,7 +21,8 @@ public sealed class MainWindow : Window
     private readonly EntryEditor editor;
     private readonly CustomTab custom;
     private readonly PlanList list;
-    private readonly CopyPopup copy;
+    private readonly NamePopup naming;
+    private readonly DeletePopup deleting = new();
 
     /// <summary>The logged pull, in a window of its own so that the plan can stay open next to it.</summary>
     public TimelineWindow Timeline { get; }
@@ -39,7 +40,7 @@ public sealed class MainWindow : Window
         custom = new CustomTab(session, config, save, downloads, recorder, icons, currentDuty, findDuties, duty, Timeline);
         list = new PlanList(session, config, save, custom, downloads, currentDuty, duty);
         editor = new EntryEditor(session);
-        copy = new CopyPopup(config);
+        naming = new NamePopup(config);
         Size = new Vector2(900, 680);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -163,7 +164,7 @@ public sealed class MainWindow : Window
         if (ImGui.Button("Make a copy"))
         {
             var id = session.Plan.Id;
-            copy.Ask(session.Plan.Name, name =>
+            naming.AskCopy(session.Plan.Name, name =>
             {
                 var plan = session.CopyOf(id, name);
                 session.AddCustom(plan);
@@ -185,19 +186,20 @@ public sealed class MainWindow : Window
         if (!Locked)
         {
             ImGui.SameLine();
-            ImGui.BeginDisabled(!ImGui.GetIO().KeyCtrl);
-            if (ImGui.Button("Delete this plan"))
+            if (ImGui.Button("Delete"))
             {
-                session.DeleteCustom(session.Plan.Id);
-                phase = 0;
+                var plan = session.Plan;
+                deleting.Ask($"Delete {plan.Name}?", "It is one of My Plans. This cannot be undone.", () =>
+                {
+                    session.DeleteCustom(plan.Id);
+                    (phase, message) = (0, $"Deleted {plan.Name}.");
+                });
             }
-            ImGui.EndDisabled();
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Hold Ctrl and click.");
         }
         if (message.Length > 0)
             Widgets.Text(Widgets.Soon, message);
-        copy.Draw();
+        naming.Draw();
+        deleting.Draw();
     }
 
     private string Paste(string text)

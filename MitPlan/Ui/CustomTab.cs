@@ -38,7 +38,10 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     private FileDialogManager? dialog;
     private int placed;
     private TimelineRow? editing;
-    private readonly CopyPopup copy = new(config);
+    private readonly NamePopup naming = new(config);
+    private readonly DeletePopup deleting = new();
+    private Duty? chosen;
+    private bool unchosen;
     private SheetGrid? grid;
     private PlanData? before, readInto;
     private List<string> unread = [];
@@ -63,11 +66,12 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             DrawFight(plan);
         else
         {
-            Widgets.Wrapped("Add your sheet below, or press \"New plan\" to write one here. You can pick the fight it is for at any time.");
+            Widgets.Wrapped("Add your sheet below, or press \"New plan\" to write one here.");
             DrawSheet(null);
         }
         dialog?.Draw();
-        copy.Draw();
+        naming.Draw();
+        deleting.Draw();
     }
 
     private PlanData? Opened => config.CustomPlans.FirstOrDefault(x => x.Id == opened);
@@ -75,7 +79,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     /// <summary>Shows a timeline here. It is also selected for playing, unless that would take away the plan of the duty the player is in.</summary>
     private void Open(PlanData plan)
     {
-        (opened, changingDuty, search, found) = (plan.Id, false, "", []);
+        (opened, changingDuty) = (plan.Id, false);
         var here = currentDuty()?.Cfc ?? 0;
         if (session.Clock.State == ClockState.Stopped && (session.ForDuty(here) is null || plan.Cfc == here))
             session.Select(plan.Id);
@@ -176,11 +180,11 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Say((changing != null ? "The plan was not updated. " : "The plan was not uploaded. ") + Problem(done), true);
     }
 
-    private PlanData New(string name, Duty? duty = null)
+    private PlanData New(string name)
     {
         var plan = new PlanData
         {
-            Id = "custom-" + Guid.NewGuid().ToString("N"), Name = name, Cfc = duty?.Cfc ?? 0, Territory = duty?.Territory ?? 0, Level = duty?.Level ?? 100,
+            Id = "custom-" + Guid.NewGuid().ToString("N"), Name = name, Level = 100,
             Phases = [new Phase { Name = "P1" }],
         };
         session.AddCustom(plan, false);
@@ -212,73 +216,81 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             config.Logging = !config.Logging;
             save();
         }
-        Widgets.Tip("While this is on, MitPlan saves the ID of each duty you enter and writes down what the enemies cast in every pull inside a duty. A pull can then become a timeline. Players are not logged.");
+        Widgets.Tip("While this is on, MitPlan writes down what the enemies do in every pull inside a duty. A pull can then become a timeline, or sync your plan. Players are not logged. The IDs of the fights you enter are always saved, also while this is off.");
         ImGui.SameLine();
         if (recorder.Current is { } length)
             Widgets.Text(Widgets.Good, $"Logging this pull: {Widgets.Clock(Math.Floor(length))}");
         else
-            Widgets.Text(config.Logging ? Widgets.Good : Widgets.Dim, config.Logging ? "Logging is on. It saves the ID of every duty you enter, and your pulls." : "Logging is off. New fights are not saved.");
+            Widgets.Text(config.Logging ? Widgets.Good : Widgets.Dim, config.Logging ? "Logging is on. Your pulls are saved." : "Logging is off. Pulls are not saved, only the IDs of the fights you enter.");
     }
 
     private void DrawPick(PlanData? plan)
     {
         ImGui.SetNextItemWidth(Widgets.Px(420));
-        if (ImGui.BeginCombo("##fight", plan is null ? "Pick one of your plans..." : Title(plan.Cfc, plan.Name)))
+        if (ImGui.BeginCombo("##plan", plan?.Name ?? (config.CustomPlans.Count == 0 ? "No plans yet" : "Pick one of your plans...")))
         {
             foreach (var x in config.CustomPlans.ToList())
-                if (ImGui.Selectable($"{Title(x.Cfc, x.Name)}##{x.Id}", x.Id == plan?.Id) && x.Id != plan?.Id)
+                if (ImGui.Selectable($"{x.Name}##{x.Id}", x.Id == plan?.Id) && x.Id != plan?.Id)
                 {
                     Open(x);
                     Say("");
-                }
-            var seen = config.SeenDuties.Where(x => config.CustomPlans.All(p => p.Cfc != x.Cfc)).ToList();
-            if (seen.Count > 0)
-                Widgets.Header("Start one for a saved fight");
-            foreach (var duty in seen)
-                if (ImGui.Selectable($"{Title(duty.Cfc, duty.Name)}##seen{duty.Cfc}"))
-                {
-                    New(duty.Name, duty);
-                    Say($"Made a plan for {duty.Name}.");
                 }
             ImGui.EndCombo();
         }
         ImGui.SameLine();
         if (ImGui.Button("New plan"))
-        {
-            New(FreeName());
-            Say("Made an empty plan. You can pick the fight it is for at any time.");
-        }
+            naming.Ask("New plan", "You can pick its fight ID afterwards.", "", name =>
+            {
+                New(name);
+                Say($"Made {name}. Pick its fight ID so that it is chosen by itself in the fight.");
+            });
     }
 
-    private static string Title(uint cfc, string name) => cfc == 0 ? $"{name}  (no fight picked)" : $"{cfc}  {name}";
-
-    /// <summary>Picks the duty of a timeline: the one the player is in, a saved one, or by name or id.</summary>
+    /// <summary>Picks the duty of a plan from the saved ones, or from all by name or ID. It counts once it is saved.</summary>
     private void DrawDuty(PlanData plan)
     {
-        if (currentDuty() is { } here)
-        {
-            if (ImGui.Button($"Use the duty I am in: {here.Name} (ID {here.Cfc})"))
-                Use(here);
-        }
+        var here = currentDuty();
         ImGui.SetNextItemWidth(Widgets.Px(420));
-        if (ImGui.BeginCombo("##saved", config.SeenDuties.Count == 0 ? "No saved fights yet" : "Pick a saved fight..."))
-        {
-            if (config.SeenDuties.Count == 0)
-                Widgets.Text(Widgets.Dim, "Start logging at the top, then enter the fight.");
-            foreach (var duty in config.SeenDuties.ToList())
-                if (ImGui.Selectable($"{Title(duty.Cfc, duty.Name)}##saved{duty.Cfc}"))
-                    Use(duty);
-            ImGui.EndCombo();
-        }
-        ImGui.SetNextItemWidth(Widgets.Px(420));
-        if (ImGui.InputTextWithHint("##duty", "Or search by name or ID", ref search, 80))
+        if (ImGui.InputTextWithHint("##duty", "Search all fights by name or ID", ref search, 80))
             found = findDuties(search);
-        foreach (var duty in found)
-            if (ImGui.Selectable($"{duty.Cfc}  {duty.Name}   (zone {duty.Territory}, level {duty.Level})##{duty.Cfc}"))
+        var text = search.Trim();
+        var saved = config.SeenDuties.Where(x => x.Cfc != here?.Cfc && (text.Length == 0 || x.Name.Contains(text, StringComparison.OrdinalIgnoreCase) || x.Cfc.ToString().StartsWith(text, StringComparison.Ordinal))).ToList();
+        var others = text.Length == 0 ? [] : found.Where(x => x.Cfc != here?.Cfc && saved.All(y => y.Cfc != x.Cfc)).ToList();
+        if (ImGui.BeginChild("##duties", new Vector2(Widgets.Px(520), ImGui.GetTextLineHeightWithSpacing() * 9), true))
+        {
+            if (here != null)
+                Row(here, "  (you are here)");
+            foreach (var x in saved)
+                Row(x, "");
+            foreach (var x in others)
+                Row(x, "  (not entered yet)");
+            if (here is null && saved.Count + others.Count == 0)
+                Widgets.Wrapped(text.Length == 0 ? "No saved fights yet. Every fight you enter from now on is saved here. You can also search for one above." : "No fight has that name or ID.");
+        }
+        ImGui.EndChild();
+        if (ImGui.Button("Save"))
+        {
+            if (chosen is { } duty)
             {
                 Use(duty);
-                break;
+                return;
             }
+            unchosen = true;
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+            changingDuty = false;
+        ImGui.SameLine();
+        if (chosen != null)
+            ImGui.TextUnformatted($"{chosen.Name} (ID {chosen.Cfc})");
+        else
+            Widgets.Text(unchosen ? Widgets.Now : Widgets.Dim, unchosen ? "No fight ID is selected. Click one in the list first." : "Click a fight in the list, then press Save.");
+
+        void Row(Duty duty, string note)
+        {
+            if (ImGui.Selectable($"{duty.Cfc}  {duty.Name}{note}##{duty.Cfc}", chosen?.Cfc == duty.Cfc))
+                (chosen, unchosen) = (duty, false);
+        }
 
         void Use(Duty duty)
         {
@@ -304,25 +316,12 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         if (ImGui.IsItemDeactivatedAfterEdit())
             Changed(plan);
         if (plan.Cfc == 0)
-            Widgets.Text(Widgets.Soon, "No fight picked yet. Callouts need one to start by themselves.");
+            Widgets.Text(Widgets.Soon, "No fight ID yet. The plan needs one to be chosen by itself.");
         else
             ImGui.TextUnformatted($"Duty ID {plan.Cfc}{(plan.Territory > 0 ? $", zone ID {plan.Territory}" : "")}, level {plan.Level}");
         ImGui.SameLine();
-        if (ImGui.SmallButton(changingDuty ? "Cancel" : plan.Cfc == 0 ? "Pick the fight" : "Change the fight"))
-            (changingDuty, search, found) = (!changingDuty, "", []);
-        ImGui.SameLine();
-        ImGui.BeginDisabled(!ImGui.GetIO().KeyCtrl);
-        if (ImGui.SmallButton("Delete this plan"))
-        {
-            session.DeleteCustom(plan.Id);
-            opened = "";
-            Say("");
-            ImGui.EndDisabled();
-            return;
-        }
-        ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip("Hold Ctrl and click. This cannot be undone.");
+        if (ImGui.SmallButton(plan.Cfc == 0 ? "Pick the fight ID" : "Change the fight ID"))
+            (changingDuty, chosen, unchosen, search, found) = (!changingDuty, null, false, "", []);
         if (changingDuty)
             DrawDuty(plan);
         if (ImGui.Button("Open timeline"))
@@ -330,7 +329,18 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Widgets.Tip("Opens what the enemies did in a logged pull. Every line has a Sync button, to pick the part of this plan it belongs to.");
         ImGui.SameLine();
         if (ImGui.Button("Make a copy"))
-            copy.Ask(plan.Name, name => Add(session.CopyOf(plan.Id, name), $"Saved {name}. This is the copy."));
+            naming.AskCopy(plan.Name, name => Add(session.CopyOf(plan.Id, name), $"Saved {name}. This is the copy."));
+        ImGui.SameLine();
+        if (ImGui.Button("Delete"))
+        {
+            var shared = config.Uploads.Any(x => x.Value.Plan == plan.Id);
+            deleting.Ask($"Delete {plan.Name}?", "This cannot be undone." + (shared ? "\nThe plan you uploaded stays in Community Mit Plan. You can delete it there." : ""), () =>
+            {
+                session.DeleteCustom(plan.Id);
+                opened = "";
+                Say($"Deleted {plan.Name}.");
+            });
+        }
         ImGui.SameLine();
         DrawUpload(plan);
 

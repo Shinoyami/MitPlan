@@ -24,6 +24,8 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
     private (SheetLine Line, string Job)? cell;
     private SheetLine? row;
     private int phase, shown;
+    /// <summary>The plan in which the player is picking where a new phase begins.</summary>
+    private string separating = "";
 
     public void Draw(PlanData plan, bool personal)
     {
@@ -54,13 +56,21 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
             (phase, row, time, last, mechanic, problem, open) = (p, null, "", "", "", "", "row");
         Widgets.Tip("Adds a row to this phase.");
         ImGui.SameLine();
-        Widgets.Text(Widgets.Dim, "\"Separate phase\" moves a mechanic and everything below it to a new phase.");
-        if (ImGui.BeginTable("##sheet", 3 + jobs.Length, ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable))
+        var pick = separating == plan.Id;
+        if (ImGui.Button(pick ? "Cancel" : "Separate phase"))
+            separating = pick ? "" : plan.Id;
+        if (!pick)
+            Widgets.Tip("Makes a new phase from a part of this one. You pick the mechanic it begins with, and everything below goes with it.");
+        if (pick)
         {
-            ImGui.TableSetupScrollFreeze(3, 1);
+            ImGui.SameLine();
+            Widgets.Text(Widgets.Soon, "Click the mechanic the new phase begins with. It and everything below it move.");
+        }
+        if (ImGui.BeginTable("##sheet", 2 + jobs.Length, ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable))
+        {
+            ImGui.TableSetupScrollFreeze(2, 1);
             ImGui.TableSetupColumn("Time", ImGuiTableColumnFlags.WidthFixed, Widgets.Px(62));
             ImGui.TableSetupColumn("Mechanic", ImGuiTableColumnFlags.WidthFixed, Widgets.Px(190));
-            ImGui.TableSetupColumn("##separate", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, Widgets.Px(102));
             foreach (var job in jobs)
                 ImGui.TableSetupColumn(job, ImGuiTableColumnFlags.WidthFixed, Widgets.Px(150));
             ImGui.TableHeadersRow();
@@ -71,7 +81,10 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
                 if (double.IsNaN(top))
                     top = line.T;
                 if (!filled || jobs.Any(x => Text(line, x, personal).Length > 0))
-                    DrawLine(plan, line, jobs, personal, plan.Phases[p].Start, line.T > top, ref open);
+                    if (pick)
+                        DrawPick(plan, line, jobs, personal, plan.Phases[p].Start, line.T > top);
+                    else
+                        DrawLine(plan, line, jobs, personal, plan.Phases[p].Start, ref open);
             }
             ImGui.EndTable();
         }
@@ -113,7 +126,30 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
         return text;
     }
 
-    private void DrawLine(PlanData plan, SheetLine line, string[] jobs, bool personal, double start, bool separate, ref string open)
+    /// <summary>The same row while the beginning of a new phase is picked: all of it is one button.</summary>
+    private void DrawPick(PlanData plan, SheetLine line, string[] jobs, bool personal, double start, bool can)
+    {
+        ImGui.PushID(HashCode.Combine(line));
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.BeginDisabled(!can);
+        string[] cells = [.. jobs.Select(x => Text(line, x, personal))];
+        var height = Math.Max(ImGui.GetTextLineHeight(), cells.Max(x => x.Length == 0 ? 0 : ImGui.CalcTextSize(x).Y));
+        if (ImGui.Selectable(Widgets.Clock(line.T - start), false, ImGuiSelectableFlags.SpanAllColumns, new Vector2(0, height)))
+        {
+            separating = "";
+            timeline.Separate(plan, line.T, line.Mech);
+        }
+        ImGui.TableNextColumn();
+        ImGui.TextUnformatted(line.Mech);
+        foreach (var text in cells)
+            if (ImGui.TableNextColumn())
+                ImGui.TextUnformatted(text);
+        ImGui.EndDisabled();
+        ImGui.PopID();
+    }
+
+    private void DrawLine(PlanData plan, SheetLine line, string[] jobs, bool personal, double start, ref string open)
     {
         ImGui.PushID(HashCode.Combine(line));
         ImGui.TableNextRow();
@@ -126,13 +162,6 @@ public sealed class SheetGrid(Session session, Icons icons, Action<PlanData> cha
             (time, last) = (Widgets.Clock(line.T - start), line.End > line.T ? Widgets.Clock(line.End - start) : "");
         }
         Widgets.Tip((line.End > line.T ? $"Until {Widgets.Clock(line.End - start)}. " : "") + "Click to change or delete this row.");
-        ImGui.TableNextColumn();
-        if (separate)
-        {
-            if (ImGui.SmallButton("Separate phase"))
-                timeline.Separate(plan, line.T, line.Mech);
-            Widgets.Tip("Moves this mechanic and everything below it to a new phase. You pick what the phase begins with in a logged pull, so that MitPlan knows when it starts.");
-        }
         foreach (var job in jobs)
         {
             if (!ImGui.TableNextColumn())

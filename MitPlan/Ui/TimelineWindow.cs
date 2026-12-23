@@ -138,7 +138,7 @@ public sealed class TimelineWindow : Window
         {
             Widgets.Wrapped(plan.Cfc == 0
                 ? "Pick the fight of this plan first, and pull it once with logging on."
-                : "No logged pulls of this fight yet, so there is nothing to pick. Turn on logging in My Plans, reach this phase once, and press Separate phase again.");
+                : "No logged pulls of this fight yet, so there is nothing to pick. Turn on logging in My Plans, reach this phase once, and separate it again.");
             return;
         }
         ImGui.SameLine();

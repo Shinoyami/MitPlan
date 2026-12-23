@@ -102,11 +102,11 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>The queue popped: the duty is known before anybody is inside.</summary>
     private void OnDutyPop(ContentFinderCondition row)
     {
-        if (config.Logging && row.RowId != 0 && row.TerritoryType.RowId != 0)
+        if (row.RowId != 0 && row.TerritoryType.RowId != 0)
             Remember(row);
     }
 
-    /// <summary>Saves the duty for the list in "My Plans".</summary>
+    /// <summary>Saves the duty for the list in "My Plans", also while logging is off.</summary>
     private void Remember(ContentFinderCondition row)
     {
         var here = Describe(row);
@@ -114,10 +114,9 @@ public sealed class Plugin : IDalamudPlugin
             return;
         var first = config.SeenDuties.RemoveAll(x => x.Cfc == here.Cfc) == 0;
         config.SeenDuties.Insert(0, here);
-        if (config.SeenDuties.Count > 100)
-            config.SeenDuties.RemoveRange(100, config.SeenDuties.Count - 100);
         Save();
-        if (first && session.ForDuty(here.Cfc) is null)
+        // Only for players who are making something of it, not in every dungeon.
+        if (first && config.Logging && session.ForDuty(here.Cfc) is null)
             chat.Print($"Saved {here.Name} (ID {here.Cfc}). To add your mit sheet, open /mitplan, Mit Plan List, My Plans.", "MitPlan");
     }
 
@@ -131,10 +130,9 @@ public sealed class Plugin : IDalamudPlugin
         var me = objects.LocalPlayer;
         if (now != 0 && me is null)
             return;
-        // Also when logging is started inside.
-        if (now != 0 && now != remembered && config.Logging && data.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(now) is { } row)
+        if (now != 0 && now != remembered && data.GetExcelSheet<ContentFinderCondition>().GetRowOrDefault(now) is { } row)
             Remember(row);
-        remembered = config.Logging ? now : 0;
+        remembered = now;
         // Changing job inside the fight asks again.
         var myJob = now == 0 ? 0 : me!.ClassJob.RowId;
         if (now == duty && myJob == job)
