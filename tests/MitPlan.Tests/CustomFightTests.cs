@@ -192,4 +192,74 @@ public class CustomFightTests
         PlanEditing.RemovePhase(plan, 1);
         Assert.DoesNotContain(plan.Timeline, x => x.Type == SyncType.Target);
     }
+
+    private static PlanData TwoPhases() => new()
+    {
+        Phases = [new Phase { Name = "P1" }, new Phase { Name = "P2", Start = 600 }],
+        Timeline = [new TimelineRow { T = 620, Name = "Hit", Type = SyncType.Ability, Ids = ["A1"], Before = 5, After = 5 }],
+    };
+
+    [Fact]
+    public void ARunningClockKeepsItsPlaceWhenThePlanIsEdited()
+    {
+        var plan = TwoPhases();
+        var clock = new FightClock(plan);
+        clock.Start(1000, 600);
+        clock.Tick(1010);
+        Assert.Equal((1, 610.0), (clock.Phase, clock.Time(1010)));
+
+        // The phase moves in place, as the Phases tab does it.
+        plan.Phases[1].Start = 700;
+        clock.Use(plan);
+        Assert.Equal((1, 710.0), (clock.Phase, clock.Time(1010)));
+
+        // A sheet brings its own phases, matched by name, with one more in front.
+        var read = new PlanData { Phases = [new Phase { Name = "P1" }, new Phase { Name = "P1.5", Start = 300 }, new Phase { Name = "P2", Start = 900 }] };
+        clock.Use(read);
+        Assert.Equal((2, 910.0), (clock.Phase, clock.Time(1010)));
+        clock.Tick(1011);
+        Assert.Equal((2, 911.0, ClockState.Running), (clock.Phase, clock.Time(1011), clock.State));
+
+        // The phase is deleted.
+        read.Phases.RemoveAt(2);
+        clock.Use(read);
+        Assert.Equal((1, 911.0), (clock.Phase, clock.Time(1011)));
+        clock.Tick(1012);
+    }
+
+    [Fact]
+    public void RowsAddedDuringTheFightCorrectTheClock()
+    {
+        var clock = new FightClock(new PlanData { Phases = [new Phase { Name = "P1" }] });
+        clock.Start(0);
+        clock.Tick(10);
+        clock.Use(new PlanData { Phases = [new Phase { Name = "P1" }], Timeline = [new TimelineRow { T = 12, Name = "Hit", Type = SyncType.Ability, Ids = ["A1"], Before = 5, After = 5 }] });
+        clock.OnAbility(0xA1, 10);
+        Assert.Equal(12, clock.Time(10));
+    }
+
+    [Fact]
+    public void DeletingTheNextPhaseDuringATransitionDoesNotBreakTheClock()
+    {
+        var plan = TwoPhases();
+        plan.Phases[1].AfterPrev = null;
+        var clock = new FightClock(plan);
+        clock.Start(0);
+        clock.Tick(5, new Enemies(true, true));
+        clock.Tick(6, new Enemies(false, false));
+        clock.Tick(8, new Enemies(false, false));
+        Assert.Equal(ClockState.Transition, clock.State);
+        plan.Phases.RemoveAt(1);
+        clock.Use(plan);
+        clock.Tick(9, new Enemies(false, false));
+        Assert.Equal((ClockState.Running, 0), (clock.State, clock.Phase));
+    }
+
+    [Fact]
+    public void EditingAStoppedClockDoesNotStartIt()
+    {
+        var clock = new FightClock(TwoPhases());
+        clock.Use(new PlanData { Phases = [new Phase { Name = "P1" }] });
+        Assert.Equal((ClockState.Stopped, 0.0), (clock.State, clock.Time(5)));
+    }
 }

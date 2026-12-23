@@ -11,12 +11,15 @@ using MitPlan.Game;
 
 namespace MitPlan.Ui;
 
-/// <summary>The player's own fights: duty, phases, timeline, and mitigation read from a Google Sheet.</summary>
+/// <summary>The player's own timelines: mitigation read from a sheet, phases, and the duty they are for, which can be picked last.</summary>
 public sealed class CustomTab(Session session, Configuration config, Action save, Downloads downloads, PullRecorder recorder, Icons icons,
     Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties)
 {
+    private const string NoName = "New timeline";
+    /// <summary>The timeline shown here. It may be another one than the plan that is playing.</summary>
+    private string opened = "", selected = "";
     private string message = "", search = "", link = "", fileSearch = "", rowTime = "", rowName = "", typed = "";
-    private bool bad, changingDuty, adding, openSheet;
+    private bool bad, changingDuty, openSheet;
     private List<Duty> found = [];
     private Task<(List<SheetTable> Tables, PlanData? Own, List<string> Problems)>? sheet;
     private Task<List<string>>? files;
@@ -36,29 +39,58 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     public void Draw()
     {
         Finish();
-        var plan = config.CustomPlans.FirstOrDefault(x => x.Id == session.Plan.Id);
+        // Follows a fight that was entered or picked elsewhere.
+        if (selected != session.Plan.Id)
+        {
+            selected = session.Plan.Id;
+            if (!session.IsBuiltIn(selected))
+                opened = selected;
+        }
         DrawLogging();
         ImGui.Separator();
-        var busy = session.Clock.State != ClockState.Stopped;
-        if (busy)
-            Widgets.Text(Widgets.Soon, "A fight or test is running. Changes are possible once it is over.");
-        ImGui.BeginDisabled(busy);
-        DrawPick(plan);
-        if (adding)
-        {
-            DrawDuty(null);
-            ImGui.Separator();
-        }
+        DrawPick(Opened);
         if (message.Length > 0)
             Widgets.Text(bad ? Widgets.Now : Widgets.Good, message);
-        // Picking or adding a fight has just changed which one is open.
-        plan = config.CustomPlans.FirstOrDefault(x => x.Id == session.Plan.Id);
-        if (plan is null)
-            Widgets.Wrapped("How to add a new fight:\n1. Start logging above, then enter the fight. MitPlan saves its ID.\n2. Pick the fight in the list.\n3. Fill in the preset sheet and add it under \"Mit sheet\".");
-        else
+        if (Opened is { } plan)
             DrawFight(plan);
-        ImGui.EndDisabled();
+        else
+        {
+            Widgets.Wrapped("Add your sheet below, or press \"New timeline\" to write one here. You can pick the fight it is for at any time.");
+            DrawSheet(null);
+        }
         dialog?.Draw();
+    }
+
+    private PlanData? Opened => config.CustomPlans.FirstOrDefault(x => x.Id == opened);
+
+    /// <summary>Shows a timeline here. It is also selected for playing, unless that would take away the plan of the duty the player is in.</summary>
+    private void Open(PlanData plan)
+    {
+        (opened, changingDuty, search, found) = (plan.Id, false, "", []);
+        var here = currentDuty()?.Cfc ?? 0;
+        if (session.Clock.State == ClockState.Stopped && (session.ForDuty(here) is null || plan.Cfc == here))
+            session.Select(plan.Id);
+    }
+
+    private PlanData New(string name, Duty? duty = null)
+    {
+        var plan = new PlanData
+        {
+            Id = "custom-" + Guid.NewGuid().ToString("N"), Name = name, Cfc = duty?.Cfc ?? 0, Territory = duty?.Territory ?? 0, Level = duty?.Level ?? 100,
+            Phases = [new Phase { Name = "P1" }],
+        };
+        session.AddCustom(plan, false);
+        Open(plan);
+        openSheet = true;
+        return plan;
+    }
+
+    private string FreeName()
+    {
+        var name = NoName;
+        for (var i = 2; config.CustomPlans.Any(x => x.Name == name); i++)
+            name = $"{NoName} {i}";
+        return name;
     }
 
     private void Say(string text, bool problem = false) => (message, bad) = (text, problem);
@@ -87,53 +119,55 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     private void DrawPick(PlanData? plan)
     {
         ImGui.SetNextItemWidth(Widgets.Px(420));
-        if (ImGui.BeginCombo("##fight", plan is null ? "Pick a fight..." : Title(plan.Cfc, plan.Name)))
+        if (ImGui.BeginCombo("##fight", plan is null ? "Pick one of your timelines..." : Title(plan.Cfc, plan.Name)))
         {
             foreach (var x in config.CustomPlans.ToList())
                 if (ImGui.Selectable($"{Title(x.Cfc, x.Name)}##{x.Id}", x.Id == plan?.Id) && x.Id != plan?.Id)
                 {
-                    session.Select(x.Id);
-                    adding = false;
+                    Open(x);
                     Say("");
                 }
             var seen = config.SeenDuties.Where(x => config.CustomPlans.All(p => p.Cfc != x.Cfc)).ToList();
             if (seen.Count > 0)
-                Widgets.Header("Saved fights without a sheet yet");
+                Widgets.Header("Start one for a saved fight");
             foreach (var duty in seen)
                 if (ImGui.Selectable($"{Title(duty.Cfc, duty.Name)}##seen{duty.Cfc}"))
-                    Add(duty);
+                {
+                    New(duty.Name, duty);
+                    Say($"Made a timeline for {duty.Name}.");
+                }
             ImGui.EndCombo();
         }
         ImGui.SameLine();
-        if (ImGui.Button(adding ? "Cancel" : "New fight"))
-            (adding, search, found) = (!adding, "", []);
-    }
-
-    private static string Title(uint cfc, string name) => cfc == 0 ? name : $"{cfc}  {name}";
-
-    private void Add(Duty duty)
-    {
-        (search, found, adding) = ("", [], false);
-        session.AddCustom(new PlanData
+        if (ImGui.Button("New timeline"))
         {
-            Id = "custom-" + Guid.NewGuid().ToString("N"), Name = duty.Name, Cfc = duty.Cfc, Territory = duty.Territory, Level = duty.Level, Phases = [new Phase { Name = "P1" }],
-        });
-        Say($"Added {duty.Name}. Now add your sheet under \"Mit sheet\". The fight is chosen by itself when you enter it.");
-        openSheet = true;
+            New(FreeName());
+            Say("Made an empty timeline. You can pick the fight it is for at any time.");
+        }
     }
 
-    /// <summary>Finds a duty by name or id. Without a plan it makes a new one, otherwise it changes the plan's duty.</summary>
-    private void DrawDuty(PlanData? plan)
+    private static string Title(uint cfc, string name) => cfc == 0 ? $"{name}  (no fight picked)" : $"{cfc}  {name}";
+
+    /// <summary>Picks the duty of a timeline: the one the player is in, a saved one, or by name or id.</summary>
+    private void DrawDuty(PlanData plan)
     {
         if (currentDuty() is { } here)
         {
             if (ImGui.Button($"Use the duty I am in: {here.Name} (ID {here.Cfc})"))
                 Use(here);
         }
-        else
-            Widgets.Text(Widgets.Dim, "Search for the duty. While logging is on, MitPlan also saves the ID by itself when you enter one.");
         ImGui.SetNextItemWidth(Widgets.Px(420));
-        if (ImGui.InputTextWithHint("##duty", "Name or ID", ref search, 80))
+        if (ImGui.BeginCombo("##saved", config.SeenDuties.Count == 0 ? "No saved fights yet" : "Pick a saved fight..."))
+        {
+            if (config.SeenDuties.Count == 0)
+                Widgets.Text(Widgets.Dim, "Start logging at the top, then enter the fight.");
+            foreach (var duty in config.SeenDuties.ToList())
+                if (ImGui.Selectable($"{Title(duty.Cfc, duty.Name)}##saved{duty.Cfc}"))
+                    Use(duty);
+            ImGui.EndCombo();
+        }
+        ImGui.SetNextItemWidth(Widgets.Px(420));
+        if (ImGui.InputTextWithHint("##duty", "Or search by name or ID", ref search, 80))
             found = findDuties(search);
         foreach (var duty in found)
             if (ImGui.Selectable($"{duty.Cfc}  {duty.Name}   (zone {duty.Territory}, level {duty.Level})##{duty.Cfc}"))
@@ -144,14 +178,16 @@ public sealed class CustomTab(Session session, Configuration config, Action save
 
         void Use(Duty duty)
         {
-            if (plan is null)
-            {
-                Add(duty);
-                return;
-            }
-            (search, found, changingDuty) = ("", [], false);
             (plan.Cfc, plan.Territory, plan.Level) = (duty.Cfc, duty.Territory, duty.Level);
+            if (plan.Name.StartsWith(NoName, StringComparison.Ordinal))
+                plan.Name = duty.Name;
+            var undo = ReferenceEquals(readInto, plan);
             Changed(plan);
+            var now = config.CustomPlans.First(x => x.Id == plan.Id);
+            if (undo)
+                readInto = now;
+            Open(now);
+            Say($"This timeline is for {duty.Name}. It is chosen by itself when you enter it.");
         }
     }
 
@@ -163,15 +199,19 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             plan.Name = name;
         if (ImGui.IsItemDeactivatedAfterEdit())
             Changed(plan);
-        ImGui.TextUnformatted($"Duty ID {plan.Cfc}{(plan.Territory > 0 ? $", zone ID {plan.Territory}" : "")}, level {plan.Level}");
+        if (plan.Cfc == 0)
+            Widgets.Text(Widgets.Soon, "No fight picked yet. Callouts need one to start by themselves.");
+        else
+            ImGui.TextUnformatted($"Duty ID {plan.Cfc}{(plan.Territory > 0 ? $", zone ID {plan.Territory}" : "")}, level {plan.Level}");
         ImGui.SameLine();
-        if (ImGui.SmallButton(changingDuty ? "Keep it" : "Change duty"))
+        if (ImGui.SmallButton(changingDuty ? "Cancel" : plan.Cfc == 0 ? "Pick the fight" : "Change the fight"))
             (changingDuty, search, found) = (!changingDuty, "", []);
         ImGui.SameLine();
         ImGui.BeginDisabled(!ImGui.GetIO().KeyCtrl);
-        if (ImGui.SmallButton("Delete this fight"))
+        if (ImGui.SmallButton("Delete this timeline"))
         {
             session.DeleteCustom(plan.Id);
+            opened = "";
             Say("");
             ImGui.EndDisabled();
             return;
@@ -323,13 +363,13 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         if (ImGui.BeginCombo("##pulls", loading != null ? "Reading..." : pulls.Count == 0 ? "No logged pulls yet" : "Use a logged pull..."))
         {
             if (pulls.Count == 0)
-                Widgets.Text(Widgets.Dim, "Start logging at the top, then pull the boss.");
+                Widgets.Text(Widgets.Dim, plan.Cfc == 0 ? "Pick the fight first. Pulls are saved for each fight." : "Start logging at the top, then pull the boss.");
             foreach (var x in pulls.OrderByDescending(x => x.Length))
                 if (ImGui.Selectable($"{Widgets.Clock(x.Length)} long, {x.Started:d MMM HH:mm}##{x.Path}"))
                     loading = PullRecorder.Load(x);
             ImGui.EndCombo();
         }
-        Widgets.Tip("Makes the timeline and phases from what the boss did. Longest first, because it saw the most.");
+        Widgets.Tip("Makes the timeline and phases from what the boss did. If you already added your sheet, your mechanics and mits stay, and the pull only keeps the clock right. Longest first, because it saw the most.");
         if (loading is not { IsCompleted: true } done)
             return false;
         loading = null;
@@ -343,6 +383,15 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         {
             Say("Nothing happened in that pull.", true);
             return false;
+        }
+        // A sheet that was there first keeps its rows.
+        if (plan.Entries.Count > 0 && !PlanEditing.HasClock(plan))
+        {
+            var problems = new List<string>();
+            PlanEditing.KeepSyncs(plan, new PlanData { Phases = phases, Timeline = rows }, problems);
+            Changed(plan);
+            Say(string.Join("\n", problems.Prepend("Your mechanics and mits stay. The pull now keeps the clock right.")), problems.Count > 0);
+            return true;
         }
         (plan.Phases, plan.Timeline) = (phases, rows);
         Changed(plan);
@@ -543,20 +592,22 @@ public sealed class CustomTab(Session session, Configuration config, Action save
 
     // ------------------------------------------------------------------------------------------------ sheet
 
-    private void Start(PlanData plan, Task<(List<SheetTable> Tables, PlanData? Own, List<string> Problems)> reading)
+    /// <param name="plan">Null to make a new timeline once the sheet was read.</param>
+    private void Start(PlanData? plan, Task<(List<SheetTable> Tables, PlanData? Own, List<string> Problems)> reading)
     {
-        (sheet, sheetFor, tables) = (reading, plan.Id, []);
+        (sheet, sheetFor, tables) = (reading, plan?.Id ?? "", []);
         Say("");
     }
 
     /// <summary>Takes a sheet that was read, for the fight it was meant for, even if another one is open by now.</summary>
     private void Finish()
     {
-        // Never change the plan in the middle of a fight.
-        if (sheet is not { IsCompleted: true } done || session.Clock.State != ClockState.Stopped)
+        if (sheet is not { IsCompleted: true } done)
             return;
         sheet = null;
-        if (config.CustomPlans.FirstOrDefault(x => x.Id == sheetFor) is not { } plan)
+        var plan = config.CustomPlans.FirstOrDefault(x => x.Id == sheetFor);
+        // It was deleted in the meantime.
+        if (plan is null && sheetFor.Length > 0)
             return;
         if (!done.IsCompletedSuccessfully)
             Say("The sheet could not be read: " + Problem(done), true);
@@ -565,13 +616,15 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             if (own.Entries.Count == 0 && own.Timeline.Count == 0)
                 Say(done.Result.Problems.FirstOrDefault() ?? "That sheet is still empty, so nothing was changed.", true);
             else
-                Take(plan, own, done.Result.Problems);
+                Take(plan ?? New(FreeName()), own, done.Result.Problems);
         }
         else
         {
             (tables, tablesFor) = (done.Result.Tables, "");
             if (tables.Count == 0)
                 Say("No mitigation was found in that sheet. It needs the layout of the preset, or a table with role columns (MT, OT, D1, Scholar...).", true);
+            else if (plan is null)
+                New(FreeName());
         }
     }
 
@@ -593,7 +646,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Changed(plan);
     }
 
-    private void DrawSheet(PlanData plan)
+    private void DrawSheet(PlanData? plan)
     {
         Widgets.Header("1. Fill in the preset");
         if (ImGui.Button("Open the preset"))
@@ -605,7 +658,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
                         "- Write the time and name of each mechanic, and the mits under each role. Fill in both the Party mits and the Personal mits tab.\n" +
                         "- Times count from the start of the phase. Its \"How to\" and \"Skills\" tabs show what you can write.");
 
-        Widgets.Header("2. Add your sheet to this fight");
+        Widgets.Header("2. Add your sheet");
         ImGui.BeginDisabled(sheet != null);
         ImGui.SetNextItemWidth(Widgets.Px(460));
         ImGui.InputTextWithHint("##link", "Paste the link of your copy", ref link, 400);
@@ -616,18 +669,19 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             if (Downloads.SheetUrl(link) == Downloads.SheetUrl(Downloads.Preset))
                 Say("That is the empty preset. Paste the link of your own copy.", true);
             else
-                Start(plan, downloads.Sheet(link, session.Book, plan.Level));
+                Start(plan, downloads.Sheet(link, session.Book, plan?.Level ?? 100));
         }
         ImGui.EndDisabled();
         Widgets.Wrapped("In Google Sheets, press Share and set General access to \"Anyone with the link\", or MitPlan cannot read it.");
         if (ImGui.Button("Choose a file from my PC..."))
         {
             dialog ??= new FileDialogManager();
-            var id = plan.Id;
+            var id = plan?.Id;
             dialog.OpenFileDialog("Choose your mit sheet", "Excel sheet{.xlsx}", (ok, path) =>
             {
-                if (ok && sheet is null && config.CustomPlans.FirstOrDefault(x => x.Id == id) is { } to)
-                    Start(to, Downloads.SheetFile(path, session.Book, to.Level));
+                var to = config.CustomPlans.FirstOrDefault(x => x.Id == id);
+                if (ok && sheet is null && (to != null || id is null))
+                    Start(to, Downloads.SheetFile(path, session.Book, to?.Level ?? 100));
             });
         }
         ImGui.EndDisabled();
@@ -635,6 +689,8 @@ public sealed class CustomTab(Session session, Configuration config, Action save
         Widgets.Text(Widgets.Dim, "In Google Sheets: File > Download > Microsoft Excel (.xlsx)");
         if (sheet != null)
             Widgets.Text(Widgets.Dim, "Reading the sheet...");
+        if (plan is null)
+            return;
         // Every change makes a new plan object. After one, going back would lose it.
         if (before != null && ReferenceEquals(readInto, plan))
         {
@@ -642,7 +698,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
             {
                 Fill(plan, before);
                 (before, unread) = (null, []);
-                Say("The fight is as it was before.");
+                Say("The timeline is as it was before.");
                 return;
             }
             foreach (var x in unread.Take(30))

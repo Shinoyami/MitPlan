@@ -35,6 +35,8 @@ public sealed class FightClock(PlanData plan)
     private (TimelineRow Row, uint Id, double At)? predictedJump;
     /// <summary>Where the old phase was, in case an estimated start of the next one turns out wrong.</summary>
     private (double Origin, int Phase)? resume;
+    /// <summary>The current phase as it was entered. The plan may be edited since.</summary>
+    private (Phase Is, string Name, double Start)? current;
 
     public PlanData Plan => plan;
     public ClockState State { get; private set; }
@@ -53,6 +55,7 @@ public sealed class FightClock(PlanData plan)
         origin = now - at;
         last = at;
         Phase = plan.PhaseAt(at);
+        Remember();
         State = ClockState.Running;
         goneSince = null;
         predictedJump = null;
@@ -61,6 +64,31 @@ public sealed class FightClock(PlanData plan)
         LastSync = "";
         Log?.Invoke($"start at {at:0.0}");
     }
+
+    /// <summary>The plan was edited. A running clock keeps its place: the same time into the same phase.</summary>
+    public void Use(PlanData next)
+    {
+        plan = next;
+        if (State == ClockState.Stopped || current is not { } was)
+            return;
+        var at = plan.Phases.FindIndex(x => ReferenceEquals(x, was.Is));
+        if (at < 0)
+            at = plan.Phases.FindIndex(x => x.Name == was.Name);
+        var shift = at < 0 ? 0 : plan.Phases[at].Start - was.Start;
+        // The phase is gone, so the time decides which one it belongs to now.
+        if (at < 0)
+            at = plan.PhaseAt(last);
+        if (shift != 0 || at != Phase)
+            (resume, predictedJump) = (null, null);
+        origin -= shift;
+        last += shift;
+        Phase = at;
+        Remember();
+        if (State == ClockState.Transition && Phase + 1 >= plan.Phases.Count)
+            State = ClockState.Running;
+    }
+
+    private void Remember() => current = (plan.Phases[Phase], plan.Phases[Phase].Name, plan.Phases[Phase].Start);
 
     public void Stop()
     {
@@ -254,6 +282,7 @@ public sealed class FightClock(PlanData plan)
     private void EnterPhase(int phase)
     {
         Phase = phase;
+        Remember();
         goneSince = null;
         sawEnemy = false;
         Log?.Invoke($"phase {plan.Phases[phase].Name}");

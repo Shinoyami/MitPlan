@@ -41,7 +41,7 @@ public sealed unsafe class CombatWatcher : IDisposable
     private readonly HashSet<ulong> spawned = [];
     private readonly HashSet<ulong> seen = [];
     private uint bossHp;
-    private double? combatDropped;
+    private double? combatDropped, combatBegan;
     private bool waitForCalm;
 
     private PlanData? textsFor;
@@ -121,13 +121,14 @@ public sealed unsafe class CombatWatcher : IDisposable
         var here = session.Plan.Cfc != 0 && GameMain.Instance()->CurrentContentFinderConditionId == session.Plan.Cfc;
         var fighting = condition[ConditionFlag.InCombat];
         waitForCalm &= fighting;
+        combatBegan = fighting ? combatBegan ?? now : null;
         if (here && fighting && !waitForCalm)
         {
             combatDropped = null;
             if (!Live)
             {
                 Forget();
-                session.StartCombat();
+                session.StartCombat(now - combatBegan!.Value);
             }
         }
         else if (Live)

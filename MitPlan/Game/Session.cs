@@ -73,11 +73,13 @@ public sealed class Session
         Rebuild();
     }
 
-    /// <summary>Applies edits and settings to the schedule. The running clock is left alone.</summary>
+    /// <summary>Applies edits and settings to the schedule.</summary>
     public void Rebuild()
     {
         var plan = Plans.First(x => x.Id == config.PlanId);
         Plan = config.Edits.TryGetValue(plan.Id, out var edits) ? edits.Apply(plan) : plan;
+        // A clock that is running keeps its place, so a plan can be edited during the fight.
+        Clock.Use(Plan);
         Schedule = Core.Schedule.Build(Plan, Book, Player, config.MaxLead);
         Callouts.Load([.. Schedule.Where(x => (config.ShowPersonal || !x.Skill.Def.Personal) && (config.ShowHealing || !x.Skill.Def.Heal))]);
     }
@@ -142,14 +144,15 @@ public sealed class Session
     /// <summary>Enemies that could be targeted in the last pulls, to pick the boss of a phase from.</summary>
     public Dictionary<uint, string> Bosses { get; } = [];
 
-    /// <summary>Call after changing a custom plan's phases, timeline or entries.</summary>
+    /// <summary>Call after changing a custom plan's phases, timeline or entries. It does not have to be the selected one.</summary>
     public void CustomChanged(PlanData plan)
     {
         PlanEditing.Tidy(plan);
         if (!Replace(plan))
             return;
         save();
-        Select(plan.Id);
+        if (plan.Id == config.PlanId)
+            Rebuild();
     }
 
     /// <summary>A new object, so that everything reading the old plan starts over.</summary>
@@ -166,28 +169,32 @@ public sealed class Session
         return true;
     }
 
-    public void AddCustom(PlanData plan)
+    /// <param name="select">Off to leave the selected plan alone. That also happens while its clock runs.</param>
+    public void AddCustom(PlanData plan, bool select = true)
     {
         if (IsBuiltIn(plan.Id))
             plan.Id = "custom-" + Guid.NewGuid().ToString("N");
         config.CustomPlans.RemoveAll(x => x.Id == plan.Id);
         config.CustomPlans.Add(plan);
         save();
-        Select(plan.Id);
+        if (select && Clock.State == ClockState.Stopped)
+            Select(plan.Id);
     }
 
     public void DeleteCustom(string id)
     {
         config.CustomPlans.RemoveAll(x => x.Id == id);
         save();
-        Select("dmu");
+        if (config.PlanId == id)
+            Select("dmu");
     }
 
-    public void StartCombat()
+    /// <param name="since">How long the fight has been going, if the plan was only picked during it.</param>
+    public void StartCombat(double since = 0)
     {
         Testing = false;
         Callouts.Reset();
-        Clock.Start(Now);
+        Clock.Start(Now, since);
     }
 
     public void StopCombat()

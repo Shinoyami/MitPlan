@@ -76,14 +76,18 @@ public static class PlanEditing
         plan.Phases.RemoveAt(phase);
     }
 
+    /// <summary>The timeline has rows that correct the clock, or that say when the boss is there.</summary>
+    public static bool HasClock(PlanData plan) => plan.Timeline.Any(Clock);
+
+    private static bool Clock(TimelineRow x) => x.Type != SyncType.None || x.Jump != null || x.Hidden || x.Targetable || x.Untargetable;
+
     /// <summary>
     /// A sheet filled in by hand knows nothing of what corrects the clock, so that is taken from the fight it is read into. The mechanics
     /// shown are those of the sheet. Its phases are moved to where the fight has them, because on the timeline they are further apart than in a pull.
     /// </summary>
     public static void KeepSyncs(PlanData read, PlanData old, List<string> problems)
     {
-        bool Clock(TimelineRow x) => x.Type != SyncType.None || x.Jump != null || x.Hidden || x.Targetable || x.Untargetable;
-        if (read.Timeline.Any(Clock) || !old.Timeline.Any(Clock))
+        if (HasClock(read) || !HasClock(old))
             return;
         var moves = new double[read.Phases.Count];
         for (var i = 0; i < moves.Length; i++)

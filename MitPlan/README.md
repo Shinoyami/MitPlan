@@ -23,13 +23,14 @@ MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, T
 
 ## My fights
 
-The "My fights" tab adds a fight MitPlan does not have:
+The "My fights" tab adds a fight MitPlan does not have. Everything in it also works inside a duty and during a pull:
 
-1. Press "Start logging" and enter the fight. MitPlan saves its ID. You can also press "New fight" and search by name or ID.
-2. Pick the fight in the list. From then on it is chosen by itself whenever you enter it.
-3. Under "Mit sheet", open the [preset](https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/), make a copy and
+1. Under "Mit sheet", open the [preset](https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/), make a copy and
    write in the mechanics, their times and the mits.
-4. Paste the link of your copy, shared with anyone who has the link, or choose the .xlsx file from your PC. MitPlan fills in the timeline and mits.
+2. Paste the link of your copy, shared with anyone who has the link, or choose the .xlsx file from your PC. MitPlan fills in the timeline and mits.
+   You can also press "New timeline" and write it in the plugin.
+3. Press "Pick the fight" at any time: a saved one, the duty you are in, or by name or ID. "Start logging" saves the ID of the duties you enter.
+   From then on the timeline is chosen by itself whenever you enter that fight.
 
 What else there is:
 
@@ -61,8 +62,6 @@ A press that is still on cooldown from an earlier one in the same phase is marke
 - `/mitplan p` opens the job and role popup
 - `/mitplan tl` shows or hides the mechanic timeline
 - `/mitplan log` starts or stops logging
-
-MitPlan Recorder can send its recordings here; they arrive as custom plans.
 
 ## Code
 
