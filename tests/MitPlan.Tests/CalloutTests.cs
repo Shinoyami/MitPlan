@@ -23,11 +23,12 @@ public class CalloutTests
     public void A_callout_shows_in_its_window_and_goes_once_pressed()
     {
         var (clock, callouts) = Fight("fru", new Player("GNB", "MT", "WAR"));
-        bool Shown(double t) => callouts.Active(clock, t, 2).Any(x => x.Skill.Key == "reprisal");
+        bool Shown(double t) => callouts.Active(clock, t).Any(x => x.Skill.Key == "reprisal");
         Assert.False(Shown(4));
         Assert.True(Shown(5));
-        Assert.True(Shown(16));
-        Assert.False(Shown(17));
+        Assert.True(Shown(14.5));
+        // The hit lands at 14.6.
+        Assert.False(Shown(14.6));
         Assert.NotNull(callouts.Used(Reprisal, clock.Phase, 6));
         Assert.False(Shown(7));
     }
@@ -41,7 +42,7 @@ public class CalloutTests
         clock.Tick(96, new Enemies(false, false));
         clock.Tick(98, new Enemies(false, false));
         Assert.Equal(ClockState.Transition, clock.State);
-        Assert.Empty(callouts.Active(clock, 98, 2));
+        Assert.Empty(callouts.Active(clock, 98));
         Assert.All(callouts.Upcoming(clock, 98, 20, 3), x => Assert.Equal(1, x.Phase));
         clock.OnCast(0x2B5F, 3, 105); // Ifrit's opening cast
         Assert.Equal((ClockState.Running, 1), (clock.State, clock.Phase));

@@ -63,7 +63,6 @@ public sealed class Configuration : IPluginConfiguration
     public int UpcomingCount { get; set; } = 3;
     public float UpcomingSeconds { get; set; } = 20;
     public float MaxLead { get; set; } = 10;
-    public float Linger { get; set; } = 2;
     public float IconSize { get; set; } = 36;
     public float TextScale { get; set; } = 1;
     public float Background { get; set; } = 0.7f;
@@ -109,7 +108,6 @@ public sealed class Configuration : IPluginConfiguration
         UpcomingCount = Math.Clamp(UpcomingCount, 0, 10);
         UpcomingSeconds = Math.Clamp(UpcomingSeconds, 5, 60);
         MaxLead = Math.Clamp(MaxLead, 3, 20);
-        Linger = Math.Clamp(Linger, 0, 10);
         IconSize = Math.Clamp(IconSize, 16, 96);
         TextScale = Math.Clamp(TextScale, 0.5f, 3);
         Background = Math.Clamp(Background, 0, 1);

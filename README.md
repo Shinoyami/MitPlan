@@ -13,6 +13,7 @@ MitPlan tells you which mitigation to press, and when, in UCoB, UWU, TEA, DSR, T
 
 ## How it works
 
+- **Countdown.** A mitigation counts down to its press ("in 8"), then says "use now" with the seconds left until the hit, and leaves when the hit lands.
 - **One press, many hits.** A callout shows at the last moment that still covers every hit the skill can reach.
   Reprisal (15 s) for hits at 2:00, 2:05 and 2:10 is called at 1:55, give or take a second to react.
   A press for a single hit shows 10 s before it at most; you can change that in the settings.

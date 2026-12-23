@@ -38,11 +38,12 @@ public sealed class Callouts
         return press;
     }
 
-    public List<Press> Active(FightClock clock, double now, double linger)
+    /// <summary>What to press now. A press leaves once its hit has landed.</summary>
+    public List<Press> Active(FightClock clock, double now)
     {
         var t = clock.Time(now);
         return clock.State != ClockState.Running ? []
-            : [.. Presses.Where(x => x.Phase == clock.Phase && !IsDone(x) && t >= x.ShowAt && t <= x.Hit + linger).OrderBy(x => x.Hit)];
+            : [.. Presses.Where(x => x.Phase == clock.Phase && !IsDone(x) && t >= x.ShowAt && t < x.Hit).OrderBy(x => x.Hit)];
     }
 
     public List<Press> Upcoming(FightClock clock, double now, double within, int count)

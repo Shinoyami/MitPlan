@@ -332,7 +332,6 @@ public sealed class MainWindow : Window
         changed |= Check("Hide a callout once I press it", config.HideWhenPressed, x => config.HideWhenPressed = x);
         rebuild |= Slider("Earliest callout before a single hit (s)", config.MaxLead, 3, 20, x => config.MaxLead = x);
         Widgets.Tip("When one press covers several hits, the callout waits until it lasts to the last one, whatever is set here.");
-        changed |= Slider("Keep on screen after the hit (s)", config.Linger, 0, 10, x => config.Linger = x);
         changed |= Slider("Upcoming presses", config.UpcomingCount, 0, 10, x => config.UpcomingCount = (int)x);
         changed |= Slider("Upcoming looks ahead (s)", config.UpcomingSeconds, 5, 60, x => config.UpcomingSeconds = x);
 

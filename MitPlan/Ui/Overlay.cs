@@ -20,7 +20,7 @@ public sealed class Overlay(Session session, Configuration config, Icons icons, 
     {
         var now = session.Now;
         var clock = session.Clock;
-        var active = session.Callouts.Active(clock, now, config.Linger);
+        var active = session.Callouts.Active(clock, now);
         Announce(active);
         if (config.ShowOverlay)
             DrawCallouts(active, now);
@@ -118,7 +118,8 @@ public sealed class Overlay(Session session, Configuration config, Icons icons, 
         {
             if (name.Length > 0)
                 ImGui.SameLine();
-            Widgets.Text(left <= 0 ? Widgets.Now : left <= 5 ? Widgets.Soon : config.TextColor, left <= 0 ? "NOW" : $"{left:0.0}");
+            // Custom text is not always something to use.
+            Widgets.Text(left <= 5 ? Widgets.Soon : config.TextColor, $"{(press.Skill.Def.Text ? "now" : "use now")} {left:0.0}");
         }
         if (config.ShowDescription)
             Widgets.Text(name.Length > 0 ? Widgets.Dim : config.TextColor, Short(press.Mechanics, 60));
@@ -134,7 +135,7 @@ public sealed class Overlay(Session session, Configuration config, Icons icons, 
         var mechanic = config.ShowDescription && (wait is null || (!config.ShowIcon && name.Length == 0)) ? Short(press.Mechanics, 40) : "";
         var text = string.Join("  ", new[]
         {
-            name, mechanic.Length > 0 && name.Length > 0 ? "for " + mechanic : mechanic, config.ShowCountdown && wait is { } s ? $"in {s:0}" : "",
+            name, mechanic.Length > 0 && name.Length > 0 ? "for " + mechanic : mechanic, config.ShowCountdown && wait is { } s ? $"in {Math.Ceiling(s):0}" : "",
         }.Where(x => x.Length > 0));
         if (config.ShowIcon)
         {
