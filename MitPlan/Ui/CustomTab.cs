@@ -18,7 +18,9 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     Func<Duty?> currentDuty, Func<string, List<Duty>> findDuties, Func<uint, Duty?> duty, TimelineWindow timeline)
 {
     /// <summary>The timeline shown here. It may be another one than the plan that is playing.</summary>
-    private string opened = "", selected = "";
+    private string opened = "";
+    private int drawn;
+    private bool asked;
     private string message = "", search = "", link = "", fileSearch = "", rowTime = "", rowName = "", typed = "";
     private string about = "", newName = "";
     private Task<int>? upload;
@@ -47,15 +49,16 @@ public sealed class CustomTab(Session session, Configuration config, Action save
 
     public void Draw()
     {
+        // Coming back to this tab always begins at the list, unless another tab asked for a plan.
+        var frame = ImGui.GetFrameCount();
+        if (frame - drawn > 1 && !asked)
+        {
+            opened = "";
+            Say("");
+        }
+        (drawn, asked) = (frame, false);
         Finish();
         FinishUpload();
-        // Follows a fight that was entered or picked elsewhere.
-        if (selected != session.Plan.Id)
-        {
-            selected = session.Plan.Id;
-            if (!session.IsBuiltIn(selected))
-                opened = selected;
-        }
         DrawLogging();
         ImGui.Separator();
         if (Opened is null)
@@ -81,7 +84,7 @@ public sealed class CustomTab(Session session, Configuration config, Action save
     /// <summary>Shows a timeline here. It is also selected for playing, unless that would take away the plan of the duty the player is in.</summary>
     private void Open(PlanData plan)
     {
-        (opened, changingDuty) = (plan.Id, false);
+        (opened, changingDuty, asked) = (plan.Id, false, true);
         var here = currentDuty()?.Cfc ?? 0;
         if (session.Clock.State == ClockState.Stopped && (session.ForDuty(here) is null || plan.Cfc == here))
             session.Select(plan.Id);

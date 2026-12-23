@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 
 namespace MitPlan.Core;
@@ -54,22 +53,10 @@ public sealed class PullLog
     {
         var (phases, rows, starts) = Build();
         var plan = new PlanData { Phases = phases };
-        var lines = new List<string>();
-        var count = 0;
-        for (var i = 0; i < phases.Count; i++)
-        {
-            // In the sheet a phase starts when it did in the pull, without the space Timeline leaves for slow kills.
-            Add(phases[i].Name, MitSheet.Clock(starts[i]), "", "start of the phase, from the pull");
-            foreach (var x in rows.Where(x => !x.Hidden && !x.Targetable && !x.Untargetable && plan.PhaseAt(x.T) == i))
-            {
-                Add("", MitSheet.Clock(x.T - phases[i].Start), x.Dur > 0 ? MitSheet.Clock(x.T + x.Dur - phases[i].Start) : "", x.Name);
-                count++;
-            }
-        }
-        return (string.Join("\r\n", lines), count);
-
-        // A quote or a tab in a name would end up in another cell.
-        void Add(params string[] cells) => lines.Add(string.Join('\t', cells.Select(x => Regex.Replace(x, "[\\s\"]+", " ").Trim())));
+        var shown = rows.Where(x => !x.Hidden && !x.Targetable && !x.Untargetable).ToList();
+        // In the sheet a phase starts when it did in the pull, without the space Timeline leaves for slow kills.
+        return (PresetText.Write(phases.Select((p, i) => new PresetPhase(p.Name, starts[i],
+            [.. shown.Where(x => plan.PhaseAt(x.T) == i).Select(x => (x.T - p.Start + starts[i], x.T + x.Dur - p.Start + starts[i], x.Name))]))), shown.Count);
     }
 
     private (List<Phase> Phases, List<TimelineRow> Rows, List<double> Starts) Build()

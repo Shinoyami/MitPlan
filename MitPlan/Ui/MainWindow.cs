@@ -40,7 +40,7 @@ public sealed class MainWindow : Window
         Timeline = new TimelineWindow(session, config, recorder);
         custom = new CustomTab(session, config, save, downloads, recorder, icons, currentDuty, findDuties, duty, Timeline);
         list = new PlanList(session, config, save, custom, downloads, currentDuty, duty);
-        timelines = new TimelinesTab(recorder, duty, custom.DrawLogging);
+        timelines = new TimelinesTab(recorder, downloads, duty, custom.DrawLogging);
         editor = new EntryEditor(session);
         naming = new NamePopup(config);
         Size = new Vector2(900, 680);

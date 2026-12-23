@@ -15,14 +15,14 @@ namespace MitPlan.Game;
 /// <summary>A duty as the game lists it.</summary>
 public sealed record Duty(uint Cfc, uint Territory, string Name, int Level);
 
-/// <summary>Fetches Google Sheets, cactbot timelines and community plans, and sends plans and votes, only when the player asks for it.</summary>
+/// <summary>Fetches Google Sheets, timelines of cactbot and BossMod Reborn and community plans, and sends plans and votes, only when the player asks for it.</summary>
 public sealed class Downloads : IDisposable
 {
     private const int MaxSize = 60_000_000;
     /// <summary>The empty sheet players copy and fill in.</summary>
     public const string Preset = "https://docs.google.com/spreadsheets/d/1QbOP9eVYx2NPoiG_qFn-ni-81Uwux69X4tbCo4HBERs/";
     private const string Cactbot = "https://raw.githubusercontent.com/OverlayPlugin/cactbot/main/ui/raidboss/data/";
-
+    private const string BossMod = "https://raw.githubusercontent.com/FFXIV-CombatReborn/BossmodReborn/main/";
     private const string SharedFiles = "https://raw.githubusercontent.com/Shinoyami/MitPlanCommunity/main/";
 
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = MaxSize };
@@ -161,14 +161,26 @@ public sealed class Downloads : IDisposable
 
     /// <summary>The names of all timelines cactbot has, such as "07-dt/raid/r12s".</summary>
     public Task<List<string>> CactbotFiles() => Task.Run(async () =>
-    {
-        var json = await http.GetStringAsync("https://api.github.com/repos/OverlayPlugin/cactbot/git/trees/main?recursive=1", stop.Token);
-        using var tree = JsonDocument.Parse(json);
-        return tree.RootElement.GetProperty("tree").EnumerateArray().Select(x => x.GetProperty("path").GetString() ?? "")
+        (await Tree("OverlayPlugin/cactbot")).Select(x => x.Path)
             .Where(x => x.StartsWith("ui/raidboss/data/", StringComparison.Ordinal) && x.EndsWith(".txt", StringComparison.Ordinal) && x.Count(c => c == '/') > 3)
-            .Select(x => x["ui/raidboss/data/".Length..^4]).OrderDescending(StringComparer.Ordinal).ToList();
-    });
+            .Select(x => x["ui/raidboss/data/".Length..^4]).OrderDescending(StringComparer.Ordinal).ToList());
 
-    public Task<List<TimelineRow>> CactbotTimeline(string file) => Task.Run(async () =>
-        Core.CactbotTimeline.Read(await http.GetStringAsync(Cactbot + string.Join('/', file.Split('/').Select(Uri.EscapeDataString)) + ".txt", stop.Token)));
+    public Task<string> CactbotText(string file) => Task.Run(() => http.GetStringAsync(Cactbot + Escape(file) + ".txt", stop.Token));
+
+    public Task<List<TimelineRow>> CactbotTimeline(string file) => Task.Run(async () => Core.CactbotTimeline.Read(await CactbotText(file)));
+
+    /// <summary>The fights BossMod Reborn has timings for.</summary>
+    public Task<List<(string Name, string Path)>> BossModFiles() => Task.Run(async () => BossModTimeline.Files(await Tree("FFXIV-CombatReborn/BossmodReborn")));
+
+    public Task<(List<PresetPhase> Phases, bool Forked)> BossModFight(string path) => Task.Run(async () =>
+        BossModTimeline.Read(await http.GetStringAsync(BossMod + Escape(path), stop.Token)));
+
+    /// <summary>Every file of a repository on GitHub.</summary>
+    private async Task<List<(string Path, long Size)>> Tree(string repository)
+    {
+        using var tree = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{repository}/git/trees/main?recursive=1", stop.Token));
+        return [.. tree.RootElement.GetProperty("tree").EnumerateArray().Select(x => (x.GetProperty("path").GetString() ?? "", x.TryGetProperty("size", out var size) ? size.GetInt64() : 0))];
+    }
+
+    private static string Escape(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
 }
